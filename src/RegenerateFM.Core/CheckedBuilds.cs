@@ -17,10 +17,19 @@ namespace RegenerateFM
     // tools/sign_builds.py adds a build and signs the list. The plugin keeps
     // the last list it downloaded (Cached) for the next start, and refuses a
     // list older than the one it has, so an old list can't be sent again.
+    //
+    // A build can name the first release that works on it (MinPlugin): a game
+    // update that broke RegenerateFM is listed with the release that fixed it,
+    // and an older release says it needs that one. This is the list's second
+    // form, in its own file; regeneratefm-builds.json, which 1.0.9 and earlier
+    // read and which has no release in it, leaves out the builds they don't
+    // work on.
     public static class CheckedBuilds
     {
-        public const string ListUrl = "https://raw.githubusercontent.com/robdmac/RegenerateFM/main/builds/regeneratefm-builds.json";
-        public const string FileName = "checked-builds.json";
+        public const string ListUrl = "https://raw.githubusercontent.com/robdmac/RegenerateFM/main/builds/regeneratefm-builds-2.json";
+        public const string FileName = "checked-builds-2.json";
+        // The form this reads: a list without it (the first form) is refused.
+        public const int Format = 2;
         public static string CachePath => Path.Combine(KeyStore.Folder, FileName);
 
         public const string Windows = "windows";
@@ -28,6 +37,7 @@ namespace RegenerateFM
 
         private static readonly HttpClient Client = ImageApi.NewClient(TimeSpan.FromSeconds(20));
         private static readonly Regex Sha256Hex = new Regex("^[0-9a-f]{64}$", RegexOptions.Compiled);
+        private static readonly Regex ReleaseNumber = new Regex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}$", RegexOptions.Compiled);
 
         public sealed class Build
         {
@@ -36,6 +46,9 @@ namespace RegenerateFM
             public string GameAssembly; // SHA-256 of GameAssembly.dll / GameAssembly.dylib
             public string GamePlugin;   // SHA-256 of game_plugin.dll / game_plugin
             public GameInfo Game;       // from the user data folder's name ("Football Manager 27")
+            public Version MinPlugin;   // the first release that works on it (1.0.9); null for any
+
+            public bool WorksWith(Version release) => MinPlugin == null || UpdateCheck.Numbered(release) >= MinPlugin;
         }
 
         public sealed class BuildList
@@ -51,8 +64,9 @@ namespace RegenerateFM
         }
 
         // The list in a signed file, or null if it isn't one signed with the
-        // release key. A build it can't use (an unknown system, a malformed
-        // hash, a game before FM26) is left out rather than failing the list.
+        // release key in this form. A build it can't use (an unknown system, a
+        // malformed hash or release, a game before FM26) is left out rather
+        // than failing the list.
         public static BuildList Read(byte[] signedJson) => Read(signedJson, SelfUpdate.ReleaseKey);
 
         public static BuildList Read(byte[] signedJson, string publicKey)
@@ -64,6 +78,9 @@ namespace RegenerateFM
             {
                 using var document = JsonDocument.Parse(payload);
                 var root = document.RootElement;
+                if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.Number ||
+                    !format.TryGetInt32(out int number) || number != Format)
+                    return null;
                 var list = new BuildList
                 {
                     Issued = DateTime.Parse(root.GetProperty("issued").GetString() ?? "", CultureInfo.InvariantCulture,
@@ -79,6 +96,13 @@ namespace RegenerateFM
                         GamePlugin = StringOf(item, "game_plugin")?.ToLowerInvariant(),
                         Game = GameInfo.FromAppInfo("Sports Interactive\n" + StringOf(item, "user_data")),
                     };
+                    string minPlugin = StringOf(item, "min_plugin");
+                    if (minPlugin != null)
+                    {
+                        if (!ReleaseNumber.IsMatch(minPlugin))
+                            continue;
+                        build.MinPlugin = Version.Parse(minPlugin);
+                    }
                     if ((build.Os == Windows || build.Os == MacOS) && build.Game != null &&
                         Sha256Hex.IsMatch(build.GameAssembly ?? "") && Sha256Hex.IsMatch(build.GamePlugin ?? ""))
                         list.Builds.Add(build);

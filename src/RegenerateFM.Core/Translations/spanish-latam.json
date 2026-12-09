@@ -351,5 +351,7 @@
   "Opening the first player…": "Abriendo el primer jugador…",
   "Updating {0} ({1}/{2})…": "Actualizando {0} ({1}/{2})…",
   "Finished: {0} face updated.": "Terminado: {0} cara actualizada.",
-  "Finished: {0} faces updated.": "Terminado: {0} caras actualizadas."
+  "Finished: {0} faces updated.": "Terminado: {0} caras actualizadas.",
+  "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} no funciona con esta actualización de FM26. Actualiza a la {1} para usarlo.",
+  "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} no funciona con esta actualización de FM26. Necesita RegenerateFM {1} o posterior."
 }

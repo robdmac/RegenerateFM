@@ -49,17 +49,24 @@ namespace RegenerateFM.FM26
         // Asks GitHub once a session, then keeps a small notice on screen until
         // it's dismissed, in the language FM is showing by then. Update installs
         // the release (SelfUpdate) for the next start; Download opens its page.
+        // On a build the list of checked builds says this release doesn't work
+        // on (UnsupportedBuild), it says so, with or without a newer release,
+        // and offers the newer one only if it's one that works.
         private void CheckUpdateNotice()
         {
             _updateCheck ??= UpdateCheck.NewerRelease();
-            if (!_updateCheck.IsCompleted || _updateCheck.Result == null || _updateDismissed)
+            var unsupported = UnsupportedBuild;
+            if (!_updateCheck.IsCompleted || _updateDismissed || _updateCheck.Result == null && unsupported == null)
                 return;
             string version = _updateCheck.Result;
             if (_updateNotice == null)
             {
-                Log.LogInfo("RegenerateFM " + version + " is available");
+                if (version != null)
+                    Log.LogInfo("RegenerateFM " + version + " is available");
                 BuildUpdateNotice();
             }
+            // The newer release, if there is one that works on this build.
+            bool offered = version != null && (unsupported == null || unsupported.WorksWith(Version.Parse(version)));
             if (_updateState == UpdateState.Installing && _updateInstall.IsCompleted)
             {
                 if (_updateInstall.IsFaulted)
@@ -78,12 +85,17 @@ namespace RegenerateFM.FM26
                 UpdateState.Installing => Text.T("Updating RegenerateFM…"),
                 UpdateState.Installed => Text.T("RegenerateFM {0} is installed. Restart FM26 to use it.", version),
                 UpdateState.Failed => Text.T("RegenerateFM couldn't update itself. Download {0} instead.", version),
+                _ when unsupported != null && offered =>
+                    Text.T("RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.", UpdateCheck.ThisRelease, version),
+                _ when unsupported != null =>
+                    Text.T("RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.",
+                           UpdateCheck.ThisRelease, unsupported.MinPlugin),
                 _ => Text.T("RegenerateFM {0} is available.", version),
             };
             _updateButton.text = Text.T("Update");
-            _updateButton.style.display = _updateState == UpdateState.Available ? DisplayStyle.Flex : DisplayStyle.None;
+            _updateButton.style.display = _updateState == UpdateState.Available && offered ? DisplayStyle.Flex : DisplayStyle.None;
             _downloadButton.text = Text.T("Download");
-            _downloadButton.style.display = _updateState == UpdateState.Available || _updateState == UpdateState.Failed
+            _downloadButton.style.display = _updateState == UpdateState.Available && offered || _updateState == UpdateState.Failed
                 ? DisplayStyle.Flex : DisplayStyle.None;
             // FM replaces its root as it starts, taking the notice with the old one,
             // and adds its screens after it, which draw over it: keep it last.
@@ -99,6 +111,8 @@ namespace RegenerateFM.FM26
         private void StartSelfUpdate()
         {
             if (_updateState != UpdateState.Available || _updateCheck?.Result == null)
+                return;
+            if (UnsupportedBuild is CheckedBuilds.Build unsupported && !unsupported.WorksWith(Version.Parse(_updateCheck.Result)))
                 return;
             string version = _updateCheck.Result;
             string releaseUrl = null;

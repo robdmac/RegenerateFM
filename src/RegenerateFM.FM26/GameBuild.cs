@@ -36,6 +36,9 @@ namespace RegenerateFM.FM26
         internal static bool Fm27;
         // A build in the list below or the downloaded one, rather than one named by app.info.
         internal static volatile bool TestedBuild;
+        // This build, when the downloaded list says it needs a later release
+        // than this one: the update notice (CheckUpdateNotice) says so.
+        internal static volatile CheckedBuilds.Build UnsupportedBuild;
 
         // Sets Fm27, the game's name in RegenerateFM's text and its user data
         // folder; false for anything that isn't FM26 or later.
@@ -52,8 +55,7 @@ namespace RegenerateFM.FM26
                 if (ListedBuild(CheckedBuilds.Cached(CheckedBuilds.CachePath)) is CheckedBuilds.Build listed)
                 {
                     UseGame(listed.Game);
-                    TestedBuild = true;
-                    Log.LogInfo("RegenerateFM has been checked on this build: " + listed.Name);
+                    UseListed(listed, "RegenerateFM has been checked on this build: ");
                     RefreshCheckedBuilds();
                     return true;
                 }
@@ -119,17 +121,32 @@ namespace RegenerateFM.FM26
                 try
                 {
                     var list = await CheckedBuilds.Refresh(CheckedBuilds.CachePath).ConfigureAwait(false);
-                    if (!TestedBuild && ListedBuild(list) is CheckedBuilds.Build listed)
-                    {
-                        TestedBuild = true;
-                        Log.LogInfo("RegenerateFM's list of checked builds now includes this one: " + listed.Name);
-                    }
+                    if (ListedBuild(list) is CheckedBuilds.Build listed)
+                        UseListed(listed, "RegenerateFM's list of checked builds now includes this one: ");
                 }
                 catch (Exception error)
                 {
                     Log.LogWarning("Could not check RegenerateFM's list of checked builds: " + error.Message);
                 }
             });
+        }
+
+        // A listed build: checked, if this release is one that works on it, or
+        // else one the update notice says needs a later release.
+        private void UseListed(CheckedBuilds.Build listed, string checkedMessage)
+        {
+            if (listed.WorksWith(UpdateCheck.ThisRelease))
+            {
+                UnsupportedBuild = null;
+                if (!TestedBuild)
+                    Log.LogInfo(checkedMessage + listed.Name);
+                TestedBuild = true;
+                return;
+            }
+            if (UnsupportedBuild == null)
+                Log.LogWarning("RegenerateFM " + UpdateCheck.ThisRelease + " doesn't work on this build (" + listed.Name +
+                               "): it needs RegenerateFM " + listed.MinPlugin + " or later");
+            UnsupportedBuild = listed;
         }
 
         private bool TestedGameBuild()

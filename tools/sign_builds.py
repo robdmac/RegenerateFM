@@ -6,16 +6,25 @@ update can be marked as checked without a new release.
     python3 tools/sign_builds.py add --game-dir "<game folder>" --name "FM27 27.1.0 (Steam)"
     python3 tools/sign_builds.py add --os macos --game-assembly <sha256> --game-plugin <sha256> \\
         --user-data "Football Manager 27" --name "FM27 27.1.0 (Steam)"
+    python3 tools/sign_builds.py add --game-dir "<game folder>" --name "FM27 27.2.0 (Steam)" --min-plugin 1.0.9
     python3 tools/sign_builds.py sign     (after editing builds/builds.json by hand)
     python3 tools/sign_builds.py check    (the signed file matches builds.json and is signed)
 
 builds/builds.json is the list to read and review. add and sign write it
-with a new "issued" time and sign it into builds/regeneratefm-builds.json
+with a new "issued" time and sign it into builds/regeneratefm-builds-2.json
 with the release key (--signing-key, $REGENERATEFM_SIGNING_KEY or
 ~/.regeneratefm/update-signing-key.pem) by openssl, the same key the
 self-update uses. Players get a new build once both files are merged to main
 on GitHub. --game-dir reads a Windows game folder (GameAssembly.dll) or a Mac
 one (fm.app), and the user data folder's name from Unity's app.info.
+
+A build that a game update broke RegenerateFM on is listed with
+--min-plugin, the first release that works on it (in builds.json,
+"min_plugin"): 1.0.10 and later on an older release say in the game that it
+needs that one, from the day it's merged, even before that release is out.
+1.0.9 and earlier read the list's first form, builds/regeneratefm-builds.json,
+which can't say this: sign writes it too, signed the same way, with the
+builds they work on (no min_plugin, or one no later than LEGACY_LAST).
 """
 
 from __future__ import annotations
@@ -37,7 +46,13 @@ import make_release  # noqa: E402
 
 ROOT = make_release.ROOT
 BUILDS = ROOT / "builds" / "builds.json"
-SIGNED = ROOT / "builds" / "regeneratefm-builds.json"
+SIGNED = ROOT / "builds" / "regeneratefm-builds-2.json"
+# The first form of the list, for 1.0.9 and earlier, which read this file.
+LEGACY = ROOT / "builds" / "regeneratefm-builds.json"
+# The last release that reads the first form: a build needing a later one is left out of it.
+LEGACY_LAST = (1, 0, 9)
+FORMAT = 2
+RELEASE = re.compile(r"^\d{1,5}\.\d{1,5}\.\d{1,5}$")
 USER_DATA = re.compile(r"^Football Manager \d{2}( Demo)?$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -81,6 +96,19 @@ def check_build(build: dict) -> None:
         raise SystemExit(f"{build.get('name')}: user_data must be the game's user data folder, like \"Football Manager 27\".")
     if not (build.get("name") or "").strip():
         raise SystemExit("Each build needs a name.")
+    if "min_plugin" in build and not RELEASE.match(build["min_plugin"] or ""):
+        raise SystemExit(f"{build.get('name')}: min_plugin must be a release like 1.0.9.")
+
+
+def release(number: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in number.split("."))
+
+
+def legacy_listing(listing: dict) -> dict:
+    """The first form, for 1.0.9 and earlier: the builds they work on, without min_plugin."""
+    builds = [{key: value for key, value in build.items() if key != "min_plugin"} for build in listing["builds"]
+              if "min_plugin" not in build or release(build["min_plugin"]) <= LEGACY_LAST]
+    return {"issued": listing["issued"], "builds": builds}
 
 
 def load() -> dict:
@@ -91,8 +119,19 @@ def payload_bytes(listing: dict) -> bytes:
     return (json.dumps(listing, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def signed_file(payload: bytes, key: Path) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
+        payload_file = Path(folder) / "payload.json"
+        payload_file.write_bytes(payload)
+        signature = subprocess.run([make_release.openssl(), "dgst", "-sha256", "-sign", str(key), str(payload_file)],
+                                   check=True, capture_output=True).stdout
+    # Bytes, so Windows' text mode doesn't give it CRLF line endings.
+    return (json.dumps({"payload": base64.b64encode(payload).decode("ascii"),
+                        "signature": base64.b64encode(signature).decode("ascii")}, indent=1) + "\n").encode("utf-8")
+
+
 def sign(listing: dict, key: Path) -> None:
-    """Writes builds.json with a new issued time and the signed file."""
+    """Writes builds.json with a new issued time and both signed files."""
     if not key.is_file():
         raise SystemExit(f"The release signing key {key} is missing.")
     for build in listing["builds"]:
@@ -101,18 +140,16 @@ def sign(listing: dict, key: Path) -> None:
                             check=True, capture_output=True).stdout
     if public != release_key():
         raise SystemExit(f"{key} isn't the key SelfUpdate.cs's ReleaseKey checks for.")
-    listing["issued"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    issued = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    listing = {"format": FORMAT, "issued": issued, "builds": listing["builds"]}
     payload = payload_bytes(listing)
-    with tempfile.TemporaryDirectory() as folder:
-        payload_file = Path(folder) / "payload.json"
-        payload_file.write_bytes(payload)
-        signature = subprocess.run([make_release.openssl(), "dgst", "-sha256", "-sign", str(key), str(payload_file)],
-                                   check=True, capture_output=True).stdout
+    legacy = legacy_listing(listing)
+    signed, signed_legacy = signed_file(payload, key), signed_file(payload_bytes(legacy), key)
     BUILDS.write_bytes(payload)
-    # Bytes, so Windows' text mode doesn't give it CRLF line endings.
-    SIGNED.write_bytes((json.dumps({"payload": base64.b64encode(payload).decode("ascii"),
-                                    "signature": base64.b64encode(signature).decode("ascii")}, indent=1) + "\n").encode("utf-8"))
-    print(f"Signed {len(listing['builds'])} builds, issued {listing['issued']}: merge builds/ to main to publish them.")
+    SIGNED.write_bytes(signed)
+    LEGACY.write_bytes(signed_legacy)
+    print(f"Signed {len(listing['builds'])} builds ({len(legacy['builds'])} in the first form, for 1.0.9 and earlier), "
+          f"issued {issued}: merge builds/ to main to publish them.")
 
 
 def release_key() -> bytes:
@@ -123,11 +160,24 @@ def release_key() -> bytes:
 
 
 def check() -> None:
-    """The signed file holds builds.json exactly, signed with the release key."""
-    signed = json.loads(SIGNED.read_text(encoding="utf-8"))
+    """The signed file holds builds.json exactly, and the first form the
+    builds 1.0.9 and earlier work on, both signed with the release key."""
+    listing = json.loads(BUILDS.read_bytes())
+    if listing.get("format") != FORMAT:
+        raise SystemExit(f"{BUILDS.name} must have \"format\": {FORMAT}.")
+    for build in listing["builds"]:
+        check_build(build)
+    check_signed(SIGNED, BUILDS.read_bytes())
+    check_signed(LEGACY, payload_bytes(legacy_listing(listing)))
+    print(f"{SIGNED.name}: {len(listing['builds'])} builds, issued {listing['issued']}, signed with the release key; "
+          f"{LEGACY.name}: the {len(legacy_listing(listing)['builds'])} for 1.0.9 and earlier.")
+
+
+def check_signed(path: Path, expected: bytes) -> None:
+    signed = json.loads(path.read_text(encoding="utf-8"))
     payload = base64.b64decode(signed["payload"])
-    if payload != BUILDS.read_bytes():
-        raise SystemExit(f"{SIGNED.name} doesn't match {BUILDS.name}: run sign.")
+    if payload != expected:
+        raise SystemExit(f"{path.name} doesn't match {BUILDS.name}: run sign.")
     with tempfile.TemporaryDirectory() as folder:
         public_file = Path(folder) / "public.der"
         public_file.write_bytes(release_key())
@@ -138,11 +188,7 @@ def check() -> None:
         result = subprocess.run([make_release.openssl(), "dgst", "-sha256", "-keyform", "DER", "-verify", str(public_file),
                                  "-signature", str(signature_file), str(payload_file)], capture_output=True)
     if result.returncode != 0:
-        raise SystemExit(f"{SIGNED.name} isn't signed with the release key.")
-    listing = json.loads(payload)
-    for build in listing["builds"]:
-        check_build(build)
-    print(f"{SIGNED.name}: {len(listing['builds'])} builds, issued {listing['issued']}, signed with the release key.")
+        raise SystemExit(f"{path.name} isn't signed with the release key.")
 
 
 def main() -> None:
@@ -157,6 +203,8 @@ def main() -> None:
     add.add_argument("--game-assembly", help="SHA-256 of GameAssembly.dll or GameAssembly.dylib")
     add.add_argument("--game-plugin", help="SHA-256 of game_plugin.dll or the Mac's game_plugin")
     add.add_argument("--user-data", help='the game\'s user data folder, like "Football Manager 27"')
+    add.add_argument("--min-plugin", help="the first RegenerateFM release that works on it, like 1.0.9, "
+                                          "when a game update broke the ones before")
     commands.add_parser("sign", help="sign builds.json as it is")
     commands.add_parser("check", help="check the signed file against builds.json")
     args = parser.parse_args()
@@ -173,13 +221,16 @@ def main() -> None:
             build = {"os": args.os, "game_assembly": args.game_assembly.lower(), "game_plugin": args.game_plugin.lower(),
                      "user_data": args.user_data}
         build = {"name": args.name, **build}
+        if args.min_plugin:
+            build["min_plugin"] = args.min_plugin
         check_build(build)
         same = [known for known in listing["builds"] if known["os"] == build["os"] and
                 known["game_assembly"] == build["game_assembly"] and known["game_plugin"] == build["game_plugin"]]
         if same:
             raise SystemExit(f"That build is already listed, as {same[0]['name']}.")
         listing["builds"].append(build)
-        print(f"Added {build['name']} ({build['os']}, {build['user_data']}).")
+        print(f"Added {build['name']} ({build['os']}, {build['user_data']}"
+              f"{', for ' + build['min_plugin'] + ' and later' if 'min_plugin' in build else ''}).")
     sign(listing, args.signing_key)
 
 

@@ -351,5 +351,7 @@
   "Opening the first player…": "Otwieranie pierwszego zawodnika…",
   "Updating {0} ({1}/{2})…": "Aktualizowanie: {0} ({1}/{2})…",
   "Finished: {0} face updated.": "Gotowe: zaktualizowano {0} twarz.",
-  "Finished: {0} faces updated.": "Gotowe. Zaktualizowane twarze: {0}."
+  "Finished: {0} faces updated.": "Gotowe. Zaktualizowane twarze: {0}.",
+  "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} nie działa z tą aktualizacją FM26. Zaktualizuj do wersji {1}, aby go używać.",
+  "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} nie działa z tą aktualizacją FM26. Wymaga RegenerateFM {1} lub nowszego."
 }

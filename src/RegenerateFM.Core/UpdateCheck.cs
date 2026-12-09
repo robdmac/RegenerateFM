@@ -17,6 +17,9 @@ namespace RegenerateFM
         // Directory.Build.props' version.
         private static Version Current => typeof(UpdateCheck).Assembly.GetName().Version;
 
+        // This release's number, "1.0.10".
+        public static Version ThisRelease => Numbered(Current);
+
         // The newer release's version ("1.0.2"); null when this is the latest,
         // or GitHub can't be asked, which nobody needs to hear about.
         public static async Task<string> NewerRelease()
@@ -49,6 +52,6 @@ namespace RegenerateFM
         }
 
         // Three numbers: a tag has three, and an assembly's version four.
-        private static Version Numbered(Version version) => new Version(version.Major, version.Minor, Math.Max(version.Build, 0));
+        public static Version Numbered(Version version) => new Version(version.Major, version.Minor, Math.Max(version.Build, 0));
     }
 }

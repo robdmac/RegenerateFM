@@ -351,5 +351,7 @@
   "Opening the first player…": "İlk oyuncu açılıyor…",
   "Updating {0} ({1}/{2})…": "Güncelleniyor: {0} ({1}/{2})…",
   "Finished: {0} face updated.": "Tamamlandı. Güncellenen yüz sayısı: {0}.",
-  "Finished: {0} faces updated.": "Tamamlandı. Güncellenen yüz sayısı: {0}."
+  "Finished: {0} faces updated.": "Tamamlandı. Güncellenen yüz sayısı: {0}.",
+  "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} bu FM26 güncellemesiyle çalışmıyor. Kullanmak için {1} sürümüne güncelleyin.",
+  "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} bu FM26 güncellemesiyle çalışmıyor. RegenerateFM {1} veya sonrası gerekiyor."
 }
