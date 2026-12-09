@@ -62,7 +62,7 @@ namespace RegenerateFM.FM26
             string text = null;
             try
             {
-                text = new TranslationID(id, null).TranslatedString;
+                text = TranslatedString(id);
                 text = string.IsNullOrWhiteSpace(text) ? null : WebUtility.HtmlDecode(Tags.Replace(text, "")).Trim();
             }
             catch (Exception error)
@@ -71,6 +71,28 @@ namespace RegenerateFM.FM26
             }
             GameTexts[id] = text;
             return text;
+        }
+
+        // FM's text for a text ID, as FM gives it. FM27 27.2 made
+        // TranslationID's TranslatedString property a GetTranslatedString
+        // method; FM26's interop assemblies (that this is built against) have
+        // only the property, so the one the game has is found by name.
+        internal static string TranslatedString(int id)
+        {
+            _translatedString ??= TranslatedStringMethod();
+            var translationId = new TranslationID(id, null);
+            return _translatedString(ref translationId);
+        }
+
+        private delegate string TranslatedStringOf(ref TranslationID id);
+        private static TranslatedStringOf _translatedString;
+
+        private static TranslatedStringOf TranslatedStringMethod()
+        {
+            var method = typeof(TranslationID).GetMethod("GetTranslatedString", Type.EmptyTypes) ??
+                         typeof(TranslationID).GetProperty("TranslatedString")?.GetGetMethod() ??
+                         throw new MissingMethodException(nameof(TranslationID), "GetTranslatedString");
+            return (TranslatedStringOf)Delegate.CreateDelegate(typeof(TranslatedStringOf), method);
         }
 
         // RegenerateFM's elements, in FM's font for the player's language: UI
