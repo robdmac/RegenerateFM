@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Text;
 using BepInEx;
-using SI.Translation;
 using SI.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -32,7 +31,7 @@ namespace RegenerateFM.FM26
                 for (int id = 1; id < 1_000_000; id++)
                 {
                     string value;
-                    try { value = new TranslationID(id, null).TranslatedString; }
+                    try { value = TranslatedString(id); }
                     catch (Exception) { continue; }
                     if (string.IsNullOrWhiteSpace(value))
                         continue;
