@@ -183,6 +183,16 @@ class MacInstallerTests(unittest.TestCase):
         other = steam / "userdata" / "5678" / "config" / "localconfig.vdf"
         self.assertEqual(other.read_text(), CONFIG.replace('"3551340"', '"2252570"'))
         self.assertFalse(Path(str(other) + ".regeneratefm-backup").exists())
+
+        # DirectorFM's career decisions stay, with nothing else of BepInEx.
+        self.cli("install", payload, game, steam=steam)
+        decisions = game / "BepInEx" / "director" / "save-state"
+        decisions.mkdir(parents=True)
+        (decisions / "career.json").write_text("{}")
+        self.assertIn("DirectorFM's career decisions are kept", self.cli("uninstall", game, steam=steam).decode())
+        self.assertEqual(sorted(path.name for path in game.iterdir()), ["BepInEx", "fm.app"])
+        self.assertEqual(sorted(path.name for path in (game / "BepInEx").iterdir()), ["director"])
+        self.assertEqual((decisions / "career.json").read_text(), "{}")
         self.assertIn('"LaunchOptions"\t\t""', config.read_text())
 
     def test_unity_libraries_are_downloaded_for_bepinex(self):

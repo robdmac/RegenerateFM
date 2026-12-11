@@ -599,6 +599,22 @@ namespace RegenerateFM.Tests
         }
 
         [NotOnWindowsFact]
+        public void DirectorFMsDecisionsAreKept()
+        {
+            var linux = LinuxSetUp();
+            linux.Installer.Main(new[] { "fm26", "--release", linux.Release }, null);
+            string decisions = Path.Combine(linux.Fm26, "BepInEx", "director", "save-state", "career.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(decisions));
+            File.WriteAllText(decisions, "{}");
+            var lines = new List<string>();
+            linux.Installer.Log = lines.Add;
+            Assert.Equal(0, linux.Installer.Main(new[] { "fm26", "--remove", "--release", linux.Release }, null));
+            Assert.Equal(new Dictionary<string, string> { ["fm.exe"] = "MZ fm", ["BepInEx/director/save-state/career.json"] = "{}" },
+                         Files(linux.Fm26));
+            Assert.Contains(lines, line => line.Contains("DirectorFM's career decisions are kept"));
+        }
+
+        [NotOnWindowsFact]
         public void UnityLibrariesAreDownloadedForBepInExOnce()
         {
             var linux = LinuxSetUp();
