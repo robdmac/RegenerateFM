@@ -572,15 +572,26 @@ enum Installer {
             return "Removed the RegenerateFM plugin. BepInEx was left in place because it has other plugins: "
                 + others.sorted().joined(separator: ", ") + "."
         }
+        // DirectorFM's career decisions (BepInEx/director) are kept: its saves
+        // need them if DirectorFM is installed again.
+        let bepInEx = folder.appendingPathComponent("BepInEx")
+        let director = manager.fileExists(atPath: bepInEx.appendingPathComponent("director").path)
         for name in added {
             let path = folder.appendingPathComponent(name)
-            if manager.fileExists(atPath: path.path) { try manager.removeItem(at: path) }
+            if name == "BepInEx" && director {
+                for entry in try manager.contentsOfDirectory(atPath: path.path) where entry != "director" {
+                    try manager.removeItem(at: path.appendingPathComponent(entry))
+                }
+            } else if manager.fileExists(atPath: path.path) {
+                try manager.removeItem(at: path)
+            }
         }
         let data = folder.appendingPathComponent("Data")
         if (try? manager.destinationOfSymbolicLink(atPath: data.path)) == "fm.app/Contents/Resources/Data" {
             try manager.removeItem(at: data)
         }
         return "Removed RegenerateFM from \(folder.lastPathComponent). Your faces are kept in the game's user-data folder."
+            + (director ? " DirectorFM's career decisions are kept in BepInEx/director." : "")
     }
 }
 

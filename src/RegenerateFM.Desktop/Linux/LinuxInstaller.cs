@@ -33,6 +33,9 @@ namespace RegenerateFM.Desktop.Linux
         // What the FM26 folder adds beside fm.exe. Faces and settings are in
         // the game's user-data folder, so removing these keeps them.
         public static readonly string[] Fm26Added = { "BepInEx", "dotnet", "winhttp.dll", "doorstop_config.ini", ".doorstop_version" };
+        // DirectorFM's career decisions (BepInEx/director), kept when BepInEx goes:
+        // its saves need them if DirectorFM is installed again.
+        public const string DirectorData = "director";
         public const string Companion = "regeneratefm-fm24.exe";
         // What to expect from the game's first start after installing (as the macOS installer says).
         public const string FirstStartNote = "The first time the game starts with RegenerateFM, it takes a few minutes longer (up to about 10 on a slower computer) while BepInEx prepares the game, with no progress shown; let it finish. This happens once: later starts are as quick as before. It happens once more after a game update.";
@@ -122,9 +125,19 @@ namespace RegenerateFM.Desktop.Linux
                 return new List<string> { "Removed the RegenerateFM plugin. BepInEx was left in place because it has other plugins: " +
                                           string.Join(", ", others) + "." };
             }
+            string bepInEx = Path.Combine(folder, "BepInEx");
+            bool director = Directory.Exists(Path.Combine(bepInEx, DirectorData));
             foreach (string added in Fm26Added)
-                Delete(Path.Combine(folder, added));
-            return new List<string> { "Removed RegenerateFM from " + Path.GetFileName(folder) + ". Your faces are kept in the game's user-data folder." };
+                if (added == "BepInEx" && director)
+                    foreach (string entry in Directory.EnumerateFileSystemEntries(bepInEx).ToList())
+                    {
+                        if (Path.GetFileName(entry) != DirectorData)
+                            Delete(entry);
+                    }
+                else
+                    Delete(Path.Combine(folder, added));
+            return new List<string> { "Removed RegenerateFM from " + Path.GetFileName(folder) + ". Your faces are kept in the game's user-data folder." +
+                                      (director ? " DirectorFM's career decisions are kept in BepInEx/director." : "") };
         }
 
         private void RunFm24Setup(string[] args)
