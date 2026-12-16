@@ -1,5 +1,5 @@
 {
- "issued": "2026-12-16T15:57:37Z",
+ "issued": "2026-12-16T16:15:41Z",
  "builds": [
   {
    "name": "FM26 26.3.2 (Steam)",
@@ -153,6 +153,13 @@
    "os": "macos",
    "game_assembly": "1f6f22a9f439ad0ceb4c321cebbfbf9fd5f88c619fad5837eb516c262465eff6",
    "game_plugin": "4f11167a096afe9b5cad4664f6f6453ac1855d6f3c5fadcf9a4e0f095d9e8b88",
+   "user_data": "Football Manager 27"
+  },
+  {
+   "name": "FM27 27.2.1 (Steam build 27314995)",
+   "os": "windows",
+   "game_assembly": "d37abae9ac7afb94024d56f8268d754ca5be002da306dc368c976d3c53109f02",
+   "game_plugin": "56f41570fc37ef339e31fa95646b5247c1c3d7fe2aea69f701a43d17783eb0e5",
    "user_data": "Football Manager 27"
   }
  ]
