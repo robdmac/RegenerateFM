@@ -87,7 +87,8 @@ MACOS_NATIVE = {"BepInEx/core/libfunchook.dylib": "libfunchook.dylib",
                 "BepInEx/core/Il2CppInterop.Runtime.dll": "Il2CppInterop.Runtime.dll",
                 "BepInEx/core/Il2CppInterop.Common.dll": "Il2CppInterop.Common.dll",
                 "BepInEx/core/Il2CppInterop.Generator.dll": "Il2CppInterop.Generator.dll",
-                "BepInEx/core/LibCpp2IL.dll": "LibCpp2IL.dll"}
+                "BepInEx/core/LibCpp2IL.dll": "LibCpp2IL.dll",
+                "BepInEx/core/BepInEx.Preloader.Core.dll": "BepInEx.Preloader.Core.dll"}
 # The self-update (src/RegenerateFM.Core/SelfUpdate.cs): its manifest and the
 # file it replaces, uploaded with each release, and the key that signs them.
 SELF_UPDATE = ROOT / "src" / "RegenerateFM.Core" / "SelfUpdate.cs"

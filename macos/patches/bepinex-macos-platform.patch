@@ -1,0 +1,47 @@
+diff --git a/BepInEx.Preloader.Core/PlatformUtils.cs b/BepInEx.Preloader.Core/PlatformUtils.cs
+index 917a7a8..4b1fee9 100644
+--- a/BepInEx.Preloader.Core/PlatformUtils.cs
++++ b/BepInEx.Preloader.Core/PlatformUtils.cs
+@@ -52,16 +52,24 @@ internal static class PlatformUtils
+             platID = Environment.OSVersion.Platform.ToString();
+         platID = platID.ToLowerInvariant();
+ 
++        // .NET reports every Unix as "Unix", macOS included, so that alone
++        // makes macOS Linux, and only the iOS folder check below turned it
++        // back into macOS: /System/Library/AccessibilityBundles exists on
++        // macOS 26 but not on macOS 15, where BepInEx then looked for the
++        // game's data beside the executable and failed with a null
++        // gameDataPath. Ask the runtime instead.
++        var isMacOS = IsMacOS();
++
+         if (platID.Contains("win"))
+             current = Platform.Windows;
+-        else if (platID.Contains("mac") || platID.Contains("osx"))
++        else if (isMacOS || platID.Contains("mac") || platID.Contains("osx"))
+             current = Platform.MacOS;
+         else if (platID.Contains("lin") || platID.Contains("unix"))
+             current = Platform.Linux;
+ 
+         if (current.Is(Platform.Linux) && Directory.Exists("/data") && File.Exists("/system/build.prop"))
+             current = Platform.Android;
+-        else if (current.Is(Platform.Unix) && Directory.Exists("/System/Library/AccessibilityBundles"))
++        else if (!isMacOS && current.Is(Platform.Unix) && Directory.Exists("/System/Library/AccessibilityBundles"))
+             current = Platform.iOS;
+ 
+         if (current.Is(Platform.Windows))
+@@ -135,6 +143,15 @@ internal static class PlatformUtils
+         PlatformHelper.Current = current;
+     }
+ 
++    private static bool IsMacOS()
++    {
++#if NET35
++        return false;
++#else
++        return RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
++#endif
++    }
++
+     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+     [return: MarshalAs(UnmanagedType.LPStr)]
+     private delegate string GetWineVersionDelegate();

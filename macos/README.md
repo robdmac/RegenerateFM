@@ -1,6 +1,6 @@
 # FM26 on macOS
 
-The FM26 plugin is the same DLL on macOS. What differs is how BepInEx gets into the game, and four problems BepInEx 6 has with FM26 for Mac. This folder holds the fixes, and `make_installer.py` packs them into the installer's `FM26-macOS` folder, in `RegenerateFM-macOS.dmg`.
+The FM26 plugin is the same DLL on macOS. What differs is how BepInEx gets into the game, and five problems BepInEx 6 has with FM26 for Mac. This folder holds the fixes, and `make_installer.py` packs them into the installer's `FM26-macOS` folder, in `RegenerateFM-macOS.dmg`.
 
 Checked on FM26 26.3.2 (Steam, universal `fm.app`) on an Apple M2 with macOS 26: the plugin loads and its build check passes, in 12 cold starts in a row; a career loads and stays up; on a player Overview, **Actions** ends with **Generate face** and a greyed-out **Update face**, and clicking the portrait opens the same two items. The plugin reads the player's ID from the header's data binding (2000091776 for the player tested). **Generate face**, and **Squad > Generate faces…**, open the key dialog; Cancel closes it and saves nothing. No key has been saved and no billed face made on macOS yet.
 
@@ -13,6 +13,7 @@ Checked on FM26 26.3.2 (Steam, universal `fm.app`) on an Apple M2 with macOS 26:
 | `BepInEx/core/libfunchook.dylib` | funchook 1.1.3 with `patches/funchook-rosetta.patch`, built by `build.py` |
 | `BepInEx/core/Il2CppInterop.Runtime.dll`, `Il2CppInterop.Common.dll`, `Il2CppInterop.Generator.dll` | Il2CppInterop 1.5.3 (be.789's version) with `patches/il2cppinterop-macos.patch`, built by `build.py`. The Generator's part of the patch lets it make FM27's interop assemblies |
 | `BepInEx/core/LibCpp2IL.dll` | LibCpp2IL from Cpp2IL commit 558ddd98 with `patches/libcpp2il-macho-fixups.patch`, built by `build.py`, so it can read FM27's `GameAssembly.dylib` |
+| `BepInEx/core/BepInEx.Preloader.Core.dll` | be.789's, from BepInEx commit 6cea286 with `patches/bepinex-macos-platform.patch`, built by `build.py`, so BepInEx knows it is on macOS 15 and earlier (see below) |
 | `BepInEx/config/BepInEx.cfg` | Only `[Detours] DetourProviderType = Funchook`; BepInEx adds the rest |
 | `BepInEx/plugins/RegenerateFM/` | The plugin |
 | `run_regeneratefm.sh` | The launcher, used as FM26's Steam launch option: `"<game folder>/run_regeneratefm.sh" %command%`. For Epic's FM26 the installer makes it the program Epic starts (Epic has no launch options) |
@@ -29,6 +30,10 @@ Nothing inside `fm.app` changes, so SEGA's signature and notarisation stay intac
 - **Paths.** BepInEx looks for the game's data in `<game folder>/Data` and for `GameAssembly.dylib` in the game folder. The launcher makes a `Data` symlink to `fm.app/Contents/Resources/Data` and sets `BEPINEX_GAME_ASSEMBLY_PATH` to `fm.app/Contents/Frameworks/GameAssembly.dylib`. That must be the loaded file itself, not a copy: BepInEx resolves every Il2CppInterop `[DllImport("GameAssembly")]` to that path, and a second copy is an uninitialised il2cpp that crashes the game. Cpp2IL reads the universal binary directly.
 - **Quarantine.** A ZIP downloaded with a browser leaves every file quarantined, and macOS won't load a quarantined dylib that isn't notarised: it shows "libdoorstop.dylib Not Opened" and FM26 waits behind the dialog. The launcher clears the quarantine flag from `libdoorstop.dylib`, `dotnet` and `BepInEx` (never `fm.app`) before starting the game.
 - **Crash log.** `BEPINEX_PRELOADER_LOG` puts BepInEx's start-up crash log in `BepInEx/preloader-error.log`; by default it goes beside the executable inside `fm.app`, which macOS doesn't allow.
+
+## Telling macOS from Linux
+
+On .NET, `Environment.OSVersion.Platform` is `Unix` on macOS, and BepInEx's `PlatformUtils.SetPlatform` takes `Unix` for Linux. The next check, meant for iOS, turns Linux into iOS (which includes macOS's flags) when `/System/Library/AccessibilityBundles` exists. macOS 26 has that folder, so BepInEx worked there by accident. macOS 15 doesn't: BepInEx stays on Linux, looks for the game's data beside the executable (`fm.app/Contents/MacOS`) rather than in the game folder, and stops before loading anything with `ArgumentNullException: Value cannot be null. (Parameter 'gameDataPath')` in `BepInEx/preloader-error.log` (DirectorFM issue 7; upstream, BepInEx issue 1441). `patches/bepinex-macos-platform.patch` asks the runtime (`RuntimeInformation.IsOSPlatform(OSPlatform.OSX)`) and, on macOS, skips the iOS check, so every macOS version gets plain macOS. Checked on macOS 26 (FM27 27.2.1): BepInEx reports macOS and both plugins load.
 
 ## Hooking under Rosetta: funchook instead of Dobby
 
@@ -57,7 +62,7 @@ On a Mac with git, CMake, Xcode's command-line tools and the .NET 8 SDK (Il2CppI
 python3 macos/build.py
 ```
 
-It clones funchook and Il2CppInterop at their pinned commits, applies the patches and writes `libfunchook.dylib`, `Il2CppInterop.Runtime.dll` and `Il2CppInterop.Common.dll` to `macos/build/`. `make_installer.py` then builds the `FM26-macOS` folder into the installer. The plugin itself builds as in [src/RegenerateFM.FM26/README.md](../src/RegenerateFM.FM26/README.md), with the .NET 10 SDK that the repository's `global.json` pins.
+It clones funchook, Il2CppInterop, Cpp2IL and BepInEx at their pinned commits, applies the patches and writes `libfunchook.dylib`, the Il2CppInterop DLLs, `LibCpp2IL.dll` and `BepInEx.Preloader.Core.dll` to `macos/build/`. `make_installer.py` then builds the `FM26-macOS` folder into the installer. The plugin itself builds as in [src/RegenerateFM.FM26/README.md](../src/RegenerateFM.FM26/README.md), with the .NET 10 SDK that the repository's `global.json` pins.
 
 The patched libraries stay under their own licences: funchook is GPL-2.0-or-later with a linking exception, Il2CppInterop is LGPL-3.0. The patches and this build script are their modified source, and the release's `source` folder includes them.
 
