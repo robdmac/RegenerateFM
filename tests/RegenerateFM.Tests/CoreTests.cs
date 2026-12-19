@@ -376,9 +376,14 @@ namespace RegenerateFM.Tests
                 ["output_format"] = "png", ["prompt"] = "A face",
             }, body.EnumerateObject().ToDictionary(field => field.Name, field => field.Value.GetString()));
             Assert.Equal(("/v1/images/edits", "multipart/form-data"), (requests[1].Path, requests[1].ContentType.Split(';')[0]));
-            string form = Encoding.Latin1.GetString(requests[1].Body).Replace("\"", "");
-            foreach (string name in new[] { "model", "size", "quality", "background", "output_format", "prompt", "image[]" })
-                Assert.Contains("name=" + name, form);
+            // Quoted, as the credits service's form parser (Cloudflare's) needs:
+            // without quotes it can't read the form, and without a quoted file
+            // name the picture arrives as a text field.
+            string form = Encoding.Latin1.GetString(requests[1].Body);
+            foreach (string name in new[] { "model", "size", "quality", "background", "output_format", "prompt" })
+                Assert.Contains("Content-Disposition: form-data; name=\"" + name + "\"\r\n", form);
+            Assert.Contains("Content-Disposition: form-data; name=\"image[]\"; filename=\"portrait.png\"\r\n", form);
+            Assert.DoesNotContain("filename*", form);
             Assert.True(requests[1].Body.AsSpan().IndexOf(reference) >= 0);
             Assert.All(requests, request => Assert.Equal("RegenerateFM", request.Agent));
         }
