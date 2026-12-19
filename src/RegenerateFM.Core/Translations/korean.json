@@ -351,5 +351,7 @@
  "Opening the first player…": "첫 번째 선수를 여는 중…",
  "Updating {0} ({1}/{2})…": "{0} 업데이트 중({1}/{2})…",
  "Finished: {0} face updated.": "완료: 얼굴 사진 {0}장을 업데이트했습니다.",
- "Finished: {0} faces updated.": "완료: 얼굴 사진 {0}장을 업데이트했습니다."
+ "Finished: {0} faces updated.": "완료: 얼굴 사진 {0}장을 업데이트했습니다.",
+ "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0}은(는) 이번 FM26 업데이트에서 작동하지 않습니다. 사용하려면 {1} 버전으로 업데이트하세요.",
+ "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0}은(는) 이번 FM26 업데이트에서 작동하지 않습니다. RegenerateFM {1} 이상이 필요합니다."
 }

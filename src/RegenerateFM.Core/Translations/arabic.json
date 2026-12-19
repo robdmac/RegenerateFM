@@ -351,5 +351,7 @@
   "Opening the first player…": "جارٍ فتح أول لاعب…",
   "Updating {0} ({1}/{2})…": "جارٍ تحديث وجه {0} ({1}/{2})…",
   "Finished: {0} face updated.": "اكتمل: عدد الوجوه المُحدَّثة: {0}.",
-  "Finished: {0} faces updated.": "اكتمل: عدد الوجوه المُحدَّثة: {0}."
+  "Finished: {0} faces updated.": "اكتمل: عدد الوجوه المُحدَّثة: {0}.",
+  "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "لا يعمل RegenerateFM {0} مع تحديث FM26 هذا. حدّثه إلى {1} لاستخدامه.",
+  "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "لا يعمل RegenerateFM {0} مع تحديث FM26 هذا. يحتاج إلى RegenerateFM {1} أو أحدث."
 }

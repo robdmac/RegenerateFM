@@ -351,5 +351,7 @@
  "Opening the first player…": "最初の選手を開いています…",
  "Updating {0} ({1}/{2})…": "{0}を更新中（{1}/{2}）…",
  "Finished: {0} face updated.": "完了：顔写真を{0}枚更新しました。",
- "Finished: {0} faces updated.": "完了：顔写真を{0}枚更新しました。"
+ "Finished: {0} faces updated.": "完了：顔写真を{0}枚更新しました。",
+ "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} は今回の FM26 のアップデートでは動作しません。使うには {1} に更新してください。",
+ "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} は今回の FM26 のアップデートでは動作しません。RegenerateFM {1} 以降が必要です。"
 }

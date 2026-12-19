@@ -351,5 +351,7 @@
   "Opening the first player…": "Открытие первого игрока…",
   "Updating {0} ({1}/{2})…": "Обновление: {0} ({1}/{2})…",
   "Finished: {0} face updated.": "Готово: обновлено {0} лицо.",
-  "Finished: {0} faces updated.": "Готово. Обновлено лиц: {0}."
+  "Finished: {0} faces updated.": "Готово. Обновлено лиц: {0}.",
+  "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} не работает с этим обновлением FM26. Обновите его до {1}, чтобы им пользоваться.",
+  "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} не работает с этим обновлением FM26. Нужен RegenerateFM {1} или новее."
 }

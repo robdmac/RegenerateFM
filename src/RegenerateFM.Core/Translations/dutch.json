@@ -351,5 +351,7 @@
  "Opening the first player…": "Eerste speler openen…",
  "Updating {0} ({1}/{2})…": "{0} bijwerken ({1}/{2})…",
  "Finished: {0} face updated.": "Klaar: {0} gezicht bijgewerkt.",
- "Finished: {0} faces updated.": "Klaar: {0} gezichten bijgewerkt."
+ "Finished: {0} faces updated.": "Klaar: {0} gezichten bijgewerkt.",
+ "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} werkt niet met deze FM26-update. Werk bij naar {1} om het te gebruiken.",
+ "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} werkt niet met deze FM26-update. Het heeft RegenerateFM {1} of nieuwer nodig."
 }

@@ -21,6 +21,28 @@ class SignBuildsTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(SystemExit):
                 sign_builds.check_build({**good, field: value})
 
+    def test_min_plugin_is_a_release_number(self):
+        good = {"name": "FM27 27.2.0 (Steam)", "os": "windows", "game_assembly": "a" * 64, "game_plugin": "b" * 64,
+                "user_data": "Football Manager 27", "min_plugin": "1.0.9"}
+        sign_builds.check_build(good)
+        for value in ("1.0", "v1.0.9", "1.0.9-rc1", None):
+            with self.subTest(value=value), self.assertRaises(SystemExit):
+                sign_builds.check_build({**good, "min_plugin": value})
+
+    # 1.0.9 and earlier read the first form: it leaves out the builds they
+    # don't work on, and min_plugin, which they don't know.
+    def test_the_first_form_has_the_builds_up_to_1_0_9_work_on(self):
+        build = {"name": "x", "os": "windows", "game_assembly": "a" * 64, "game_plugin": "b" * 64,
+                 "user_data": "Football Manager 27"}
+        listing = {"format": 2, "issued": "2026-12-09T00:00:00Z", "builds": [
+            {**build, "name": "any"}, {**build, "name": "1.0.9", "min_plugin": "1.0.9"},
+            {**build, "name": "1.0.10", "min_plugin": "1.0.10"}, {**build, "name": "1.1.0", "min_plugin": "1.1.0"}]}
+        legacy = sign_builds.legacy_listing(listing)
+        self.assertEqual(list(legacy), ["issued", "builds"])
+        self.assertEqual(legacy["issued"], listing["issued"])
+        self.assertEqual([item["name"] for item in legacy["builds"]], ["any", "1.0.9"])
+        self.assertTrue(all("min_plugin" not in item for item in legacy["builds"]))
+
     def test_a_game_folder_is_read(self):
         import tempfile
         with tempfile.TemporaryDirectory() as name:

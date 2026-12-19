@@ -351,5 +351,7 @@
   "Opening the first player…": "Άνοιγμα του πρώτου παίκτη…",
   "Updating {0} ({1}/{2})…": "Ενημέρωση: {0} ({1}/{2})…",
   "Finished: {0} face updated.": "Ολοκληρώθηκε: ενημερώθηκε {0} πρόσωπο.",
-  "Finished: {0} faces updated.": "Ολοκληρώθηκε: ενημερώθηκαν {0} πρόσωπα."
+  "Finished: {0} faces updated.": "Ολοκληρώθηκε: ενημερώθηκαν {0} πρόσωπα.",
+  "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "Το RegenerateFM {0} δεν λειτουργεί με αυτή την ενημέρωση του FM26. Ενημερώστε στην έκδοση {1} για να το χρησιμοποιήσετε.",
+  "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "Το RegenerateFM {0} δεν λειτουργεί με αυτή την ενημέρωση του FM26. Χρειάζεται το RegenerateFM {1} ή νεότερο."
 }

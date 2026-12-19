@@ -351,5 +351,7 @@
  "Opening the first player…": "正在打开第一位球员…",
  "Updating {0} ({1}/{2})…": "正在更新 {0}（{1}/{2}）…",
  "Finished: {0} face updated.": "完成：已更新 {0} 张头像。",
- "Finished: {0} faces updated.": "完成：已更新 {0} 张头像。"
+ "Finished: {0} faces updated.": "完成：已更新 {0} 张头像。",
+ "RegenerateFM {0} doesn't work with this FM26 update. Update to {1} to use it.": "RegenerateFM {0} 无法在此次 FM26 更新后使用。请更新到 {1}。",
+ "RegenerateFM {0} doesn't work with this FM26 update. It needs RegenerateFM {1} or later.": "RegenerateFM {0} 无法在此次 FM26 更新后使用。需要 RegenerateFM {1} 或更高版本。"
 }
