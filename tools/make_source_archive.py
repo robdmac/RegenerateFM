@@ -36,8 +36,9 @@ def github(url: str) -> str:
 SOURCES = (
     ("BepInEx-be.760", "BepInEx/BepInEx", "a1afbfb169610ffbc1813d83e946c9e2cc0d2d63",
      "BepInEx 6.0.0-be.760, in the release ZIP's FM26 folder (Windows)"),
-    ("BepInEx-be.789", "BepInEx/BepInEx", "6cea286d204eb3754d3b8363a5a1fd6640164a49",
-     "BepInEx 6.0.0-be.789, in the macOS installer's FM26-macOS folder"),
+    ("BepInEx-be.789", github(macos_build.BEPINEX[0]), macos_build.BEPINEX[1],
+     "BepInEx 6.0.0-be.789, in the macOS installer's FM26-macOS folder,"
+     " its BepInEx.Preloader.Core.dll with patches/bepinex-macos-platform.patch"),
     ("UnityDoorstop-4.5.0", "NeighTools/UnityDoorstop", "33dab9a6733862eb81869ff08431d9478b28784b",
      "UnityDoorstop 4.5.0 (winhttp.dll and libdoorstop.dylib), in both BepInEx builds"),
     ("Il2CppInterop-1.5.1-ci.829", "BepInEx/Il2CppInterop", "6d9007c18cc8440830379c5e1d5714085e7ec577",
@@ -50,6 +51,7 @@ SOURCES = (
 )
 # The changes made to the macOS parts, and how they are applied and built.
 OWN_FILES = ("macos/build.py", "macos/patches/il2cppinterop-macos.patch",
+             "macos/patches/bepinex-macos-platform.patch",
              "macos/patches/funchook-rosetta.patch", "LICENSE",
              "licenses/BepInEx-LICENSE.txt", "licenses/Il2CppInterop-LICENSE.txt",
              "licenses/third-party/UnityDoorstop.txt", "licenses/third-party/funchook.txt",
@@ -75,8 +77,8 @@ def readme() -> str:
     for name, repository, commit, what in SOURCES:
         lines.append(f"- source/{name}.zip: https://github.com/{repository} at {commit}")
         lines.append(f"  {what}")
-    lines += ["", "The macOS installer's Il2CppInterop.Runtime.dll, Il2CppInterop.Common.dll and",
-              "libfunchook.dylib are those sources with the patches in macos/patches,",
+    lines += ["", "The macOS installer's Il2CppInterop.Runtime.dll, Il2CppInterop.Common.dll,",
+              "BepInEx.Preloader.Core.dll and libfunchook.dylib are those sources with the patches in macos/patches,",
               "built by macos/build.py (on a Mac with git, CMake, Xcode's command-line",
               "tools and the .NET 8 SDK). Everything else is unmodified. The licences are in",
               "LICENSE (the GNU GPL version 3, which the LGPL version 3 builds on) and licenses/.", ""]

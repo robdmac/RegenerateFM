@@ -14,6 +14,12 @@
   fixups, which LibCpp2IL applies by writing to its copy of the binary, but it
   copies a universal binary's slice into a read-only stream, so BepInEx's
   first start failed with "Stream does not support writing".
+- BepInEx.Preloader.Core.dll: BepInEx be.789's, with
+  patches/bepinex-macos-platform.patch. .NET reports macOS as "Unix", which
+  BepInEx takes for Linux; only its iOS check (a folder macOS 26 has and
+  macOS 15 doesn't) made it macOS again, so on macOS 15 it looked for the
+  game's data beside the executable and stopped with "Value cannot be null.
+  (Parameter 'gameDataPath')". It now asks the runtime whether it is on macOS.
 - clear-exception-ports: clear_exception_ports.c, which run_regeneratefm.sh
   starts FM26 through when the Epic Games Launcher started it.
 
@@ -34,6 +40,8 @@ HERE = Path(__file__).resolve().parent
 FUNCHOOK = ("https://github.com/kubo/funchook.git", "88388db3c69e16c1560fee65c6857d75f5ce6fd5")  # v1.1.3
 DISTORM_COMMIT = "ab59d6e193948cfa5d1482fb6c7e64870e9e93b9"
 IL2CPPINTEROP = ("https://github.com/BepInEx/Il2CppInterop.git", "dbda1cb353b0f4253345dc45136d170b9e50a5a0")  # 1.5.3
+# BepInEx 6.0.0-be.789, whose macOS build the installer carries.
+BEPINEX = ("https://github.com/BepInEx/BepInEx.git", "6cea286d204eb3754d3b8363a5a1fd6640164a49")
 # The LibCpp2IL in BepInEx be.789-791: 2022.1.0-development.1452+558ddd9.
 CPP2IL = ("https://github.com/SamboyCoding/Cpp2IL.git", "558ddd98642010897d54316b51fbaa7889fda093")
 
@@ -85,6 +93,16 @@ def build_il2cppinterop(work: Path, output: Path, dotnet: str) -> None:
                     output / "Il2CppInterop.Generator.dll")
 
 
+def build_bepinex_preloader(work: Path, output: Path, dotnet: str) -> None:
+    source = work / "BepInEx"
+    checkout(*BEPINEX, source)
+    run("git", "apply", HERE / "patches" / "bepinex-macos-platform.patch", cwd=source)
+    run(dotnet, "build", "BepInEx.Preloader.Core/BepInEx.Preloader.Core.csproj", "-c", "Release", "-f", "netstandard2.0",
+        "-nologo", "-p:GeneratePackageOnBuild=false", cwd=source)
+    shutil.copyfile(source / "BepInEx.Preloader.Core" / "bin" / "Release" / "netstandard2.0" / "BepInEx.Preloader.Core.dll",
+                    output / "BepInEx.Preloader.Core.dll")
+
+
 def build_clear_exception_ports(output: Path) -> None:
     run("xcrun", "clang", "-O2", "-Wall", "-arch", "arm64", "-arch", "x86_64", "-mmacosx-version-min=12.0",
         "-o", output / "clear-exception-ports", HERE / "clear_exception_ports.c")
@@ -118,9 +136,10 @@ def main() -> None:
         build_funchook(Path(scratch), args.output)
         build_il2cppinterop(Path(scratch), args.output, dotnet)
         build_libcpp2il(Path(scratch), args.output, dotnet)
+        build_bepinex_preloader(Path(scratch), args.output, dotnet)
     build_clear_exception_ports(args.output)
     for name in ("libfunchook.dylib", "Il2CppInterop.Runtime.dll", "Il2CppInterop.Common.dll",
-                 "Il2CppInterop.Generator.dll", "LibCpp2IL.dll",
+                 "Il2CppInterop.Generator.dll", "LibCpp2IL.dll", "BepInEx.Preloader.Core.dll",
                  "clear-exception-ports"):
         print(f"Built {args.output / name}")
 
