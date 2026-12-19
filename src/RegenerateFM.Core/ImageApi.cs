@@ -130,11 +130,30 @@ namespace RegenerateFM
             CheckSettings(settings);
             var content = new MultipartFormDataContent("regeneratefm-" + Guid.NewGuid().ToString("N"));
             foreach (var field in Fields(settings, prompt))
-                content.Add(new StringContent(field.Value, Encoding.UTF8), field.Key);
+            {
+                var part = new StringContent(field.Value, Encoding.UTF8);
+                part.Headers.ContentDisposition = FormPart(field.Key);
+                content.Add(part);
+            }
             var image = new ByteArrayContent(reference);
             image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            content.Add(image, "image[]", "portrait.png");
+            image.Headers.ContentDisposition = FormPart("image[]", "portrait.png");
+            content.Add(image);
             return ImageRequest(settings, "edits", content, cancel);
+        }
+
+        // A form part's Content-Disposition with its name and file name in
+        // quotes. .NET's own Add(content, name, fileName) leaves a name such as
+        // model unquoted and adds filename*=. The credits service (a Cloudflare
+        // Worker) then can't read the form ("missing a name"), and with only
+        // the names quoted it takes the picture for a text field.
+        private static ContentDispositionHeaderValue FormPart(string name, string fileName = null)
+        {
+            return new ContentDispositionHeaderValue("form-data")
+            {
+                Name = "\"" + name + "\"",
+                FileName = fileName == null ? null : "\"" + fileName + "\"",
+            };
         }
 
         private static async Task<byte[]> ImageRequest(ImageSettings settings, string endpoint, HttpContent content, CancellationToken cancel)
