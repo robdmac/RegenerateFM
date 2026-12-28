@@ -28,9 +28,9 @@ namespace RegenerateFM
         // from it can tell when it is out of date (AgedFaces); null if not known.
         public int? GameYear;
         public string Nationality;
-        // The person's second nationality as FM names it, in the game's
-        // language; null when they have none or it isn't known.
-        public string SecondNationality;
+        // The person's nationalities beyond the first, in the game's language
+        // ("English", "Nigerian"); null when they have none or it isn't known.
+        public string[] OtherNationalities;
         public string JobTitle;
         public string Position;
         public string Club;

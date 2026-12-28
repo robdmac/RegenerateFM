@@ -19,6 +19,9 @@ namespace RegenerateFM.Tests
         {
             string Text(string name) =>
                 json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            string[] Texts(string name) =>
+                json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array
+                    ? value.EnumerateArray().Select(item => item.GetString()).ToArray() : null;
             Dictionary<string, object> Stats(string name)
             {
                 var stats = new Dictionary<string, object>();
@@ -30,7 +33,7 @@ namespace RegenerateFM.Tests
             var profile = new ProfileSnapshot
             {
                 Type = Text("type") ?? "player", Name = Text("name"), Nationality = Text("nationality"),
-                SecondNationality = Text("secondNationality"), JobTitle = Text("jobTitle"),
+                OtherNationalities = Texts("otherNationalities"), JobTitle = Text("jobTitle"),
                 Position = Text("position"), Club = Text("club"), Height = Text("height"), BiographyHeadline = Text("biographyHeadline"),
                 Gender = Text("gender"), Ethnicity = Text("ethnicity"), SkinTone = Text("skinTone"), HairColour = Text("hairColour"),
                 Likeness = json.TryGetProperty("likeness", out var likeness) && likeness.ValueKind == JsonValueKind.True,
@@ -284,28 +287,58 @@ namespace RegenerateFM.Tests
         // A real player FM hasn't drawn in a match: the model was told only their
         // nationality and drew a dual national as the country's most common look.
         [Fact]
-        public void ARealPersonWithoutAKnownEthnicityIsGuessedFromTheirNameAndBothNationalities()
+        public void ARealPersonWithoutAKnownEthnicityIsGuessedFromTheirNameAndOtherNationalities()
         {
             var player = new ProfileSnapshot
             {
-                Name = "Jonas Okafor", Age = 19, Nationality = "Deutschland", SecondNationality = "Nigeria", Position = "Stürmer",
+                Name = "Jonas Okafor", Age = 19, Nationality = "Deutschland", OtherNationalities = new[] { "Nigeria" }, Position = "Stürmer",
                 Club = "Example FC", Gender = "male", Likeness = true,
             };
             string prompt = Prompts.ProfilePrompt(player, "333", null);
-            Assert.Contains("Nationality: Deutschland; second nationality: Nigeria.", prompt);
+            Assert.Contains("Nationality: Deutschland; other nationality: Nigeria.", prompt);
             Assert.Contains("If you don't know how Jonas Okafor looks, give them the most likely ethnicity and skin tone", prompt);
-            Assert.Contains("and their second nationality, Nigeria, which often reflects family heritage", prompt);
-            Assert.Contains("the most common look for their nationality (Deutschland)", prompt);
+            Assert.Contains("and their other nationality, Nigeria, which often reflects family heritage", prompt);
+            Assert.Contains("the most common look for their nationality (Deutschland) when their name or other nationality suggests otherwise", prompt);
             // Without one, the guess is from the name alone; FM's ethnicity needs no guess.
-            player.SecondNationality = null;
-            Assert.DoesNotContain("second nationality", Prompts.ProfilePrompt(player, "333", null));
+            player.OtherNationalities = null;
+            Assert.DoesNotContain("other nationalit", Prompts.ProfilePrompt(player, "333", null));
             player.Ethnicity = "AfricanCaribbean";
             Assert.DoesNotContain("most likely ethnicity", Prompts.ProfilePrompt(player, "333", null));
-            // The same nation twice, or a second nationality too long to be one, isn't sent.
-            player.SecondNationality = "deutschland";
-            Assert.DoesNotContain("second nationality", Prompts.ProfilePrompt(player, "333", null));
-            player.SecondNationality = new string('x', 121);
+            // The same nation twice, or a nationality too long to be one, isn't sent.
+            player.OtherNationalities = new[] { "deutschland" };
+            Assert.DoesNotContain("other nationalit", Prompts.ProfilePrompt(player, "333", null));
+            player.OtherNationalities = new[] { new string('x', 121) };
             Assert.Throws<ArgumentException>(() => Prompts.ProfilePrompt(player, "333", null));
+        }
+
+        // Musiala is German, English and Nigerian: FM27's NationalitiesText
+        // lists all three, and the prompt names both after the first.
+        [Fact]
+        public void EveryOtherNationalityIsSent()
+        {
+            Assert.Equal(new[] { "English", "Nigerian" }, Prompts.OtherNationsFromList("German, English, Nigerian"));
+            Assert.Equal(new[] { "Nigerian" }, Prompts.OtherNationsFromList("English, Nigerian"));
+            Assert.Empty(Prompts.OtherNationsFromList("English"));
+            Assert.Empty(Prompts.OtherNationsFromList(""));
+            Assert.Equal(new[] { "Nigerian" }, Prompts.OtherNationsFromList("English, Nigerian, nigerian, "));
+            var player = new ProfileSnapshot
+            {
+                Name = "Jamal Musiala", Age = 23, Nationality = "Germany", OtherNationalities = Prompts.OtherNationsFromList("German, English, Nigerian"),
+                Position = "Attacking Midfielder", Club = "FC Bayern München", Gender = "male", Likeness = true,
+            };
+            string prompt = Prompts.ProfilePrompt(player, "28124579", null);
+            Assert.Contains("Nationality: Germany; other nationalities: English and Nigerian.", prompt);
+            Assert.Contains("and their other nationalities, English and Nigerian, which often reflect family heritage", prompt);
+            Assert.Contains("when their name or other nationalities suggest otherwise", prompt);
+            // No more than three are sent.
+            player.OtherNationalities = new[] { "A", "B", "C", "D" };
+            Assert.Contains("other nationalities: A, B and C.", Prompts.ProfilePrompt(player, "28124579", null));
+            var staff = new ProfileSnapshot
+            {
+                Type = "staff", Name = "Mikel Arteta", Age = 44, Nationality = "Spain", OtherNationalities = new[] { "Basque" },
+                JobTitle = "Manager", Club = "Arsenal", Gender = "male",
+            };
+            Assert.Contains("nationality Spain, other nationality Basque, job title Manager", Prompts.ProfilePrompt(staff, "1", null));
         }
 
         // Each person starts greying at their own age, and only gets greyer.
