@@ -95,6 +95,7 @@ namespace RegenerateFM.FM26
             if (Fm27 && string.IsNullOrWhiteSpace(profile.Club) && IsFreeAgent(header))
                 profile.Club = "Free Agent";
             profile.Nationality = FirstText(FindNamed(header, "Frame 1000003766")) ?? CompactNation(header) ?? HeaderNation(header);
+            profile.OtherNationalities = OtherNationalities(header, playerId);
             // FM27's compact header shows only the nation's code ("SCO"): its
             // name is bound as a staff member's is.
             if (Fm27)
@@ -424,6 +425,7 @@ namespace RegenerateFM.FM26
                 profile.Nationality ??= FirstText(FindNamed(header, "NationCell_12px--unpacked"));
             profile.Nationality ??= HeaderNation(header);
             WatchNation(header, personId);
+            profile.OtherNationalities = OtherNationalities(header, personId);
             if (NationById.TryGetValue(personId, out string nationName))
                 profile.Nationality = nationName;
             foreach (var value in bannerTexts)
@@ -663,6 +665,7 @@ namespace RegenerateFM.FM26
             {
                 WatchGender(header, id);
                 WatchNation(header, id);
+                WatchOtherNations(header, id);
                 if (Fm27Position(header) != null)
                     WatchPosition(header, id);
                 WatchFavoured(header, id);
@@ -721,6 +724,125 @@ namespace RegenerateFM.FM26
 
         private static void WatchNation(VisualElement header, long id) =>
             WatchPersonText(header, id, NationNameProperty, NationById, NationCallbacks);
+
+        // A person's nationalities beyond their first, which no header shows.
+        // FM27 binds them all as NationalitiesText ("German, English,
+        // Nigerian", the first being the person's own nationality), in the
+        // game's language; Person.SecondNationality is a number, 0 or less
+        // for someone with no other. SecondNationalityReference.Name, the
+        // second's name, stands in if NationalitiesText doesn't come (FM26
+        // hasn't been checked for it), and also when the list gives no other
+        // nationality but the number says there is one: a language that joins
+        // the list with a word ("Anglais et Nigérian") would otherwise lose
+        // the second nationality. Kept by person ID, as the gender is: the
+        // final answer in OtherNationsById (empty for none), the stand-in in
+        // SecondNationById until then.
+        private static readonly Dictionary<long, string[]> OtherNationsById = new Dictionary<long, string[]>();
+        private static readonly Dictionary<long, string> SecondNationById = new Dictionary<long, string>();
+        private static readonly HashSet<long> OtherNationsWatched = new HashSet<long>();
+        private const string SecondNationNumberProperty = "SecondNationality";
+        private const string SecondNationNameProperty = "SecondNationalityReference.Name";
+        private const string NationalitiesTextProperty = "NationalitiesText";
+
+        private static void WatchOtherNations(VisualElement header, long id)
+        {
+            if (OtherNationsById.ContainsKey(id) || OtherNationsWatched.Contains(id) ||
+                !PersonNodeKey(header, out var bindings, out var personKey))
+                return;
+            OtherNationsWatched.Add(id);
+            var bound = new List<(Bindings.Key Key, Bindings.ValueChangedCallback Callback)>();
+            bool done = false;
+            // The list as FM gave it, when it named no other nationality, and
+            // whether the number says there is one: together they wait for
+            // the second nationality's name.
+            string emptyList = null;
+            bool hasSecond = false;
+            // One answer is enough; drop the bindings so viewed people don't pile up.
+            void Release()
+            {
+                if (!GameSubsystems.TryGet<Bindings>(out var current) || current == null)
+                    return;
+                foreach (var (key, callback) in bound)
+                {
+                    var unbindKey = key;
+                    try { current.Unbind(ref unbindKey, callback); }
+                    catch (Exception) { }
+                }
+                bound.Clear();
+            }
+            void Answer(string[] nations, string list)
+            {
+                if (done)
+                    return;
+                done = true;
+                OtherNationsById[id] = nations;
+                OtherNationsWatched.Remove(id);
+                Instance?.Log.LogInfo("Person " + id + (nations.Length == 0 ? " has no other nationality"
+                    : "'s other nationalities: " + string.Join(", ", nations)) +
+                    (list != null ? " (listed as \"" + list + "\")" : ""));
+                Release();
+            }
+            // The list named none, but there is a second nationality: its name.
+            void SecondFromItsName()
+            {
+                if (emptyList != null && hasSecond && SecondNationById.TryGetValue(id, out string second))
+                    Answer(new[] { second }, emptyList);
+            }
+            Bindings.ValueChangedCallback number = new Action<Bindings.Key, SI.Core.TypedValue>((key, value) =>
+            {
+                if (value == null || value.IsNull)
+                    Answer(new string[0], emptyList);
+                else if (int.TryParse(value.AsString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int nation))
+                {
+                    if (nation <= 0)
+                        Answer(new string[0], emptyList);
+                    else
+                    {
+                        hasSecond = true;
+                        SecondFromItsName();
+                    }
+                }
+            });
+            Bindings.ValueChangedCallback all = new Action<Bindings.Key, SI.Core.TypedValue>((key, value) =>
+            {
+                string text = value == null || value.IsNull ? null : LinkedText(value.AsString())?.Trim();
+                if (string.IsNullOrEmpty(text))
+                    return;
+                string[] others = Prompts.OtherNationsFromList(text);
+                if (others.Length > 0)
+                    Answer(others, text);
+                else
+                {
+                    emptyList = text;
+                    SecondFromItsName();
+                }
+            });
+            Bindings.ValueChangedCallback name = new Action<Bindings.Key, SI.Core.TypedValue>((key, value) =>
+            {
+                string text = value == null || value.IsNull ? null : LinkedText(value.AsString())?.Trim();
+                if (string.IsNullOrEmpty(text))
+                    return;
+                SecondNationById[id] = text;
+                SecondFromItsName();
+            });
+            bound.Add((BindingPaths.Bind(bindings, personKey, NationalitiesTextProperty, all), all));
+            bound.Add((BindingPaths.Bind(bindings, personKey, SecondNationNumberProperty, number), number));
+            bound.Add((BindingPaths.Bind(bindings, personKey, SecondNationNameProperty, name), name));
+            // An answer while binding came before all of them could be dropped.
+            if (done)
+                Release();
+        }
+
+        // The other nationalities for the prompt: NationalitiesText's, or the
+        // second nationality's name until that comes; null when there are
+        // none or nothing has arrived yet.
+        private static string[] OtherNationalities(VisualElement header, long id)
+        {
+            WatchOtherNations(header, id);
+            if (OtherNationsById.TryGetValue(id, out var nations))
+                return nations.Length > 0 ? nations : null;
+            return SecondNationById.TryGetValue(id, out string second) ? new[] { second } : null;
+        }
 
         // A player's positions in full, as FM27's standard header binds them
         // (person.PositionCombinedStringLong), for the compact header that
