@@ -192,9 +192,14 @@ namespace RegenerateFM
         }
 
         // FM27's list of a person's nationalities ("German, English,
-        // Nigerian"): the ones after the first, which is their own.
+        // Nigerian"): the ones after the first, which is their own. Split at
+        // the commas other scripts use too (Chinese and Japanese 、and ，,
+        // Arabic ،); a list joined with a word ("et", "und") comes as one,
+        // and the plugin falls back to the second nationality's own name.
+        private static readonly char[] ListSeparators = { ',', '，', '、', '،', ';', '；' };
+
         public static string[] OtherNationsFromList(string nationalities) =>
-            (nationalities ?? "").Split(',').Select(nation => nation.Trim()).Where(nation => nation.Length > 0).Skip(1)
+            (nationalities ?? "").Split(ListSeparators).Select(nation => nation.Trim()).Where(nation => nation.Length > 0).Skip(1)
                                  .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
         // A person's other nationalities as the prompt gives them: FM's words

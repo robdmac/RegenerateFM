@@ -321,6 +321,12 @@ namespace RegenerateFM.Tests
             Assert.Empty(Prompts.OtherNationsFromList("English"));
             Assert.Empty(Prompts.OtherNationsFromList(""));
             Assert.Equal(new[] { "Nigerian" }, Prompts.OtherNationsFromList("English, Nigerian, nigerian, "));
+            // Lists in other scripts split at their own commas; one joined with
+            // a word can't be split, so it names none (the plugin then uses the
+            // second nationality's own name).
+            Assert.Equal(new[] { "英格兰", "尼日利亚" }, Prompts.OtherNationsFromList("德国、英格兰、尼日利亚"));
+            Assert.Equal(new[] { "英格兰" }, Prompts.OtherNationsFromList("德国，英格兰"));
+            Assert.Empty(Prompts.OtherNationsFromList("Anglais et Nigérian"));
             var player = new ProfileSnapshot
             {
                 Name = "Jamal Musiala", Age = 23, Nationality = "Germany", OtherNationalities = Prompts.OtherNationsFromList("German, English, Nigerian"),

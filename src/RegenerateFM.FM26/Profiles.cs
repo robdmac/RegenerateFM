@@ -731,9 +731,12 @@ namespace RegenerateFM.FM26
         // game's language; Person.SecondNationality is a number, 0 or less
         // for someone with no other. SecondNationalityReference.Name, the
         // second's name, stands in if NationalitiesText doesn't come (FM26
-        // hasn't been checked for it). Kept by person ID, as the gender is:
-        // the final answer in OtherNationsById (empty for none), the stand-in
-        // in SecondNationById until then.
+        // hasn't been checked for it), and also when the list gives no other
+        // nationality but the number says there is one: a language that joins
+        // the list with a word ("Anglais et Nigérian") would otherwise lose
+        // the second nationality. Kept by person ID, as the gender is: the
+        // final answer in OtherNationsById (empty for none), the stand-in in
+        // SecondNationById until then.
         private static readonly Dictionary<long, string[]> OtherNationsById = new Dictionary<long, string[]>();
         private static readonly Dictionary<long, string> SecondNationById = new Dictionary<long, string>();
         private static readonly HashSet<long> OtherNationsWatched = new HashSet<long>();
@@ -749,6 +752,11 @@ namespace RegenerateFM.FM26
             OtherNationsWatched.Add(id);
             var bound = new List<(Bindings.Key Key, Bindings.ValueChangedCallback Callback)>();
             bool done = false;
+            // The list as FM gave it, when it named no other nationality, and
+            // whether the number says there is one: together they wait for
+            // the second nationality's name.
+            string emptyList = null;
+            bool hasSecond = false;
             // One answer is enough; drop the bindings so viewed people don't pile up.
             void Release()
             {
@@ -762,7 +770,7 @@ namespace RegenerateFM.FM26
                 }
                 bound.Clear();
             }
-            void Answer(string[] nations)
+            void Answer(string[] nations, string list)
             {
                 if (done)
                     return;
@@ -770,25 +778,52 @@ namespace RegenerateFM.FM26
                 OtherNationsById[id] = nations;
                 OtherNationsWatched.Remove(id);
                 Instance?.Log.LogInfo("Person " + id + (nations.Length == 0 ? " has no other nationality"
-                    : "'s other nationalities: " + string.Join(", ", nations)));
+                    : "'s other nationalities: " + string.Join(", ", nations)) +
+                    (list != null ? " (listed as \"" + list + "\")" : ""));
                 Release();
+            }
+            // The list named none, but there is a second nationality: its name.
+            void SecondFromItsName()
+            {
+                if (emptyList != null && hasSecond && SecondNationById.TryGetValue(id, out string second))
+                    Answer(new[] { second }, emptyList);
             }
             Bindings.ValueChangedCallback number = new Action<Bindings.Key, SI.Core.TypedValue>((key, value) =>
             {
-                if (value == null || value.IsNull || int.TryParse(value.AsString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int nation) && nation <= 0)
-                    Answer(new string[0]);
+                if (value == null || value.IsNull)
+                    Answer(new string[0], emptyList);
+                else if (int.TryParse(value.AsString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int nation))
+                {
+                    if (nation <= 0)
+                        Answer(new string[0], emptyList);
+                    else
+                    {
+                        hasSecond = true;
+                        SecondFromItsName();
+                    }
+                }
             });
             Bindings.ValueChangedCallback all = new Action<Bindings.Key, SI.Core.TypedValue>((key, value) =>
             {
                 string text = value == null || value.IsNull ? null : LinkedText(value.AsString())?.Trim();
-                if (!string.IsNullOrEmpty(text))
-                    Answer(Prompts.OtherNationsFromList(text));
+                if (string.IsNullOrEmpty(text))
+                    return;
+                string[] others = Prompts.OtherNationsFromList(text);
+                if (others.Length > 0)
+                    Answer(others, text);
+                else
+                {
+                    emptyList = text;
+                    SecondFromItsName();
+                }
             });
             Bindings.ValueChangedCallback name = new Action<Bindings.Key, SI.Core.TypedValue>((key, value) =>
             {
                 string text = value == null || value.IsNull ? null : LinkedText(value.AsString())?.Trim();
-                if (!string.IsNullOrEmpty(text))
-                    SecondNationById[id] = text;
+                if (string.IsNullOrEmpty(text))
+                    return;
+                SecondNationById[id] = text;
+                SecondFromItsName();
             });
             bound.Add((BindingPaths.Bind(bindings, personKey, NationalitiesTextProperty, all), all));
             bound.Add((BindingPaths.Bind(bindings, personKey, SecondNationNumberProperty, number), number));
