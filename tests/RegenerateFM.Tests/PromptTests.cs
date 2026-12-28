@@ -29,7 +29,8 @@ namespace RegenerateFM.Tests
             }
             var profile = new ProfileSnapshot
             {
-                Type = Text("type") ?? "player", Name = Text("name"), Nationality = Text("nationality"), JobTitle = Text("jobTitle"),
+                Type = Text("type") ?? "player", Name = Text("name"), Nationality = Text("nationality"),
+                SecondNationality = Text("secondNationality"), JobTitle = Text("jobTitle"),
                 Position = Text("position"), Club = Text("club"), Height = Text("height"), BiographyHeadline = Text("biographyHeadline"),
                 Gender = Text("gender"), Ethnicity = Text("ethnicity"), SkinTone = Text("skinTone"), HairColour = Text("hairColour"),
                 Likeness = json.TryGetProperty("likeness", out var likeness) && likeness.ValueKind == JsonValueKind.True,
@@ -73,7 +74,7 @@ namespace RegenerateFM.Tests
                 Assert.Equal(Optional(item, "prompt"), prompt);
                 checkedCases++;
             }
-            Assert.Equal(180, checkedCases);
+            Assert.Equal(186, checkedCases);
         }
 
         [Fact]
@@ -81,7 +82,7 @@ namespace RegenerateFM.Tests
         {
             foreach (var item in Fixtures.RootElement.GetProperty("traits").EnumerateArray())
             {
-                var profile = new ProfileSnapshot { Ethnicity = Optional(item, "ethnicity") };
+                var profile = new ProfileSnapshot { Ethnicity = Optional(item, "ethnicity"), Type = Optional(item, "type") ?? "player" };
                 if (item.TryGetProperty("attributes", out var attributes))
                     foreach (var attribute in attributes.EnumerateObject())
                         profile.Mental[attribute.Name] = attribute.Value.ValueKind == JsonValueKind.Number
@@ -134,7 +135,7 @@ namespace RegenerateFM.Tests
                                 "follow this over any other appearance detail. Natural hair colour: ", prompt);
                 Assert.Contains("Where you can't be sure how Sam Smith looks, use this individual appearance instead of a generic " +
                                 "footballer's face. Individual appearance: ", prompt);
-                Assert.Contains("avoid defaulting to a model-like face or the same tousled brown haircut", prompt);
+                Assert.Contains("Make them an ordinary-looking person rather than a model", prompt);
             });
             // Saved, so the next face for the same player is described the same way.
             Assert.True(File.Exists(Path.Combine(folder.Path, ".regeneratefm-appearances", "61097660.json")));
@@ -278,6 +279,92 @@ namespace RegenerateFM.Tests
             Assert.Equal(new[] { "detail", "expression", "eyes", "face", "facialHair", "features", "hair" },
                          saved.EnumerateObject().Select(trait => trait.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray());
             Assert.NotEqual("a broad face", saved.GetProperty("face").GetString());
+        }
+
+        // A real player FM hasn't drawn in a match: the model was told only their
+        // nationality and drew a dual national as the country's most common look.
+        [Fact]
+        public void ARealPersonWithoutAKnownEthnicityIsGuessedFromTheirNameAndBothNationalities()
+        {
+            var player = new ProfileSnapshot
+            {
+                Name = "Jonas Okafor", Age = 19, Nationality = "Deutschland", SecondNationality = "Nigeria", Position = "Stürmer",
+                Club = "Example FC", Gender = "male", Likeness = true,
+            };
+            string prompt = Prompts.ProfilePrompt(player, "333", null);
+            Assert.Contains("Nationality: Deutschland; second nationality: Nigeria.", prompt);
+            Assert.Contains("If you don't know how Jonas Okafor looks, give them the most likely ethnicity and skin tone", prompt);
+            Assert.Contains("and their second nationality, Nigeria, which often reflects family heritage", prompt);
+            Assert.Contains("the most common look for their nationality (Deutschland)", prompt);
+            // Without one, the guess is from the name alone; FM's ethnicity needs no guess.
+            player.SecondNationality = null;
+            Assert.DoesNotContain("second nationality", Prompts.ProfilePrompt(player, "333", null));
+            player.Ethnicity = "AfricanCaribbean";
+            Assert.DoesNotContain("most likely ethnicity", Prompts.ProfilePrompt(player, "333", null));
+            // The same nation twice, or a second nationality too long to be one, isn't sent.
+            player.SecondNationality = "deutschland";
+            Assert.DoesNotContain("second nationality", Prompts.ProfilePrompt(player, "333", null));
+            player.SecondNationality = new string('x', 121);
+            Assert.Throws<ArgumentException>(() => Prompts.ProfilePrompt(player, "333", null));
+        }
+
+        // Each person starts greying at their own age, and only gets greyer.
+        [Fact]
+        public void HairGreysWithAgeFromEachPersonsOwnOnset()
+        {
+            // Chosen once, at 30, and saved, as a person's traits are.
+            using var folder = new TempFolder();
+            string Hair(string id, int age) => Appearance.PromptTraits("Sam Smith", age, id, folder.Path, "male", null,
+                new ProfileSnapshot { Ethnicity = "NorthernEuropean", Age = age })["hair"];
+            string[] stages = { "", "with a little grey at the temples", "now salt-and-pepper", "now mostly grey", "now white or nearly white" };
+            int Stage(string hair) => Array.FindLastIndex(stages, stage => stage.Length == 0 || hair.EndsWith(stage, StringComparison.Ordinal));
+            var onsets = new HashSet<int>();
+            for (int i = 0; i < 60; i++)
+            {
+                string id = (1000 + i).ToString();
+                if (Hair(id, 30) == "a shaved head")
+                    continue;
+                Assert.Equal(0, Stage(Hair(id, 32)));
+                Assert.Equal(4, Stage(Hair(id, 85)));
+                int last = 0;
+                for (int age = 32; age <= 85; age++)
+                {
+                    int stage = Stage(Hair(id, age));
+                    Assert.True(stage >= last, id + " got less grey at " + age);
+                    if (stage == 1 && last == 0)
+                        onsets.Add(age);
+                    last = stage;
+                }
+            }
+            Assert.True(onsets.Count >= 10);
+            Assert.True(onsets.Min() >= 33 && onsets.Max() <= 54);
+            // FM's own grey isn't greyed again.
+            var grey = Appearance.PromptTraits("Sam Smith", 70, "1001", folder.Path, "male", null,
+                new ProfileSnapshot { Ethnicity = "NorthernEuropean", HairColour = "grey", Age = 70 })["hair"];
+            Assert.EndsWith("hair colour: grey", grey);
+        }
+
+        // Few moustaches and beards, older men's hair thins rather than keeping a
+        // young man's style, and some staff wear glasses or are heavier-set.
+        [Fact]
+        public void FacialHairAndOlderLooksAreVaried()
+        {
+            var men = Enumerable.Range(0, 2000).Select(i => Appearance.AppearanceTraits("m" + i, 27, "male")).ToList();
+            double Share(Func<Dictionary<string, string>, bool> test) => men.Count(test) / (double)men.Count;
+            Assert.InRange(Share(traits => traits["facialHair"] == "clean-shaven"), 0.35, 0.48);
+            Assert.InRange(Share(traits => traits["facialHair"].Contains("moustache")), 0.02, 0.08);
+            Assert.InRange(Share(traits => traits["facialHair"].Contains("beard") || traits["facialHair"].Contains("goatee")), 0.10, 0.22);
+            var older = Enumerable.Range(0, 2000).Select(i => Appearance.AppearanceTraits("o" + i, 55, "male")).ToList();
+            Assert.DoesNotContain(older, traits => traits["hair"].Contains("mullet") || traits["hair"].Contains("quiff") ||
+                                                   traits["hair"].Contains("curtained") || traits["hair"].Contains("high-top"));
+            Assert.True(older.Count(traits => Regex.IsMatch(traits["hair"], "reced|thinning|balding")) > older.Count / 4);
+            var staff = Enumerable.Range(0, 2000).Select(i => Appearance.AppearanceTraits("s" + i, 50, "male", null,
+                new ProfileSnapshot { Type = "staff" })).ToList();
+            Assert.InRange(staff.Count(traits => traits["detail"].Contains("glasses")) / 2000.0, 0.12, 0.30);
+            Assert.InRange(staff.Count(traits => traits["face"].Contains("heavier-set") || traits["face"].Contains("double chin")) / 2000.0,
+                           0.25, 0.50);
+            // Players get neither.
+            Assert.DoesNotContain(older, traits => traits["detail"].Contains("glasses") || traits["face"].Contains("heavier-set"));
         }
 
         [Fact]

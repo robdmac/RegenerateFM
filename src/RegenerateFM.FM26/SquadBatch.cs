@@ -1288,6 +1288,11 @@ namespace RegenerateFM.FM26
             if (Fm27 && (!asPlayer || IsNationCode(profile.Nationality)) && !NationById.ContainsKey(personId) &&
                 System.DateTime.UtcNow - batch.StageStartedUtc < GenderWait)
                 return;
+            // And, in FM27, the second nationality (CaptureProfile, CaptureStaff)
+            // or word that there is none. FM26 hasn't been checked for its
+            // binding, so it takes the second nationality only if it has come.
+            if (Fm27 && !SecondNationById.ContainsKey(personId) && System.DateTime.UtcNow - batch.StageStartedUtc < GenderWait)
+                return;
             // And a player's full position, when the compact header abbreviates it.
             if (Fm27 && asPlayer && BoundText(header, Fm27PositionPath) == null && !PositionById.ContainsKey(personId) &&
                 System.DateTime.UtcNow - batch.StageStartedUtc < GenderWait)

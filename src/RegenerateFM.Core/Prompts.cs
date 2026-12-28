@@ -48,15 +48,22 @@ namespace RegenerateFM
             "Use a genuinely transparent background with clean hair edges, " +
             "without a backdrop, halo or vignette. ";
         // The shared look of a generated portrait (regeneratefm.portrait_style).
-        private static string PortraitStyle(string gender) =>
+        // The model drifted towards one handsome face with longish, tousled
+        // brown hair and a beard or moustache, whatever the appearance said,
+        // so the described hair and facial hair are kept to. A real person
+        // the model knows keeps their own.
+        private static string PortraitStyle(string gender, bool likeness = false) =>
             PortraitFraming +
             "Follow the individual's supplied expression; otherwise use a relaxed neutral expression. " +
             PortraitPhotography +
             "Give this individual distinctive facial proportions, nose, jaw, eyes, hairline and hairstyle " +
-            "consistent with the supplied appearance details and age. Allow varied hair lengths and " +
+            "consistent with the supplied appearance details and age. Keep their hair length and " +
             // Only a man may have facial hair; for anyone else the prompt rules it out.
-            "textures" + (gender == "male" ? " and age-appropriate facial hair" : ", with no facial hair") +
-            "; avoid defaulting to a model-like face or the same tousled brown haircut. " + PortraitBackground;
+            (gender == "male" ? "facial hair to what is described, without adding longer hair, a beard or a moustache"
+                              : "hairstyle to what is described, with no facial hair") +
+            (likeness ? " unless you know they look otherwise" : "") + ". " +
+            "Make them an ordinary-looking person rather than a model: avoid a chiselled, airbrushed or conventionally " +
+            "handsome face and the same tousled brown haircut. " + PortraitBackground;
 
         private static string Gender(ProfileSnapshot profile)
         {
@@ -152,14 +159,23 @@ namespace RegenerateFM
         }
 
         // The prompt's ethnicity: FM's own when known, otherwise a best guess
-        // from the person's name and nationality. FM's hair colour is only
+        // from the person's name and nationalities. FM's hair colour is only
         // roughly right (Appearance.HairShade), so it comes after the ethnicity
         // and skin tone the model is told to follow, as a shade of its own.
-        private static string EthnicityText(ProfileSnapshot profile, string name, string seed)
+        // For a real person (likeness) the guess is only for one the model
+        // doesn't know.
+        private static string EthnicityText(ProfileSnapshot profile, string name, string seed, string nationality,
+                                            string secondNationality, bool likeness = false)
         {
             if (profile.Ethnicity == null)
-                return "Ethnicity is not known: give " + name + " the most likely ethnicity and skin tone for their full " +
-                       "name and nationality, remembering that many people's heritage differs from the country they represent. ";
+                return (likeness ? "If you don't know how " + name + " looks, give them" : "Ethnicity is not known: give " + name) +
+                       " the most likely ethnicity and skin tone for everything known about them. Consider each part of their name " +
+                       "on its own, as a first name and a surname can come from different heritages" +
+                       (secondNationality != null ? ", and their second nationality, " + secondNationality + ", which often reflects " +
+                                                    "family heritage" : "") +
+                       ". Many people's heritage differs from the country they represent, so don't simply give them the most common look " +
+                       "for their nationality (" + nationality + ") when their name" + (secondNationality != null ? " or second nationality" : "") +
+                       " suggests otherwise. ";
             string text = "Ethnicity: " + EthnicityLabel(profile.Ethnicity);
             if (profile.SkinTone != null)
             {
@@ -175,6 +191,20 @@ namespace RegenerateFM
                 : text + "Natural hair colour: " + Appearance.HairShade(profile.HairColour, profile.Ethnicity, seed) + ". ";
         }
 
+        // The person's second nationality as the prompt gives it, or null:
+        // FM's name for it, in the game's language, as the nationality is.
+        private static string SecondNationality(ProfileSnapshot profile, string label, string nationality)
+        {
+            if (string.IsNullOrWhiteSpace(profile.SecondNationality))
+                return null;
+            string second = Text(profile.SecondNationality, "second nationality", label);
+            return string.Equals(second, nationality, StringComparison.OrdinalIgnoreCase) ? null : second;
+        }
+
+        // ". Nationality: Germany; second nationality: Nigeria."
+        private static string NationalityText(string nationality, string secondNationality) =>
+            ". Nationality: " + nationality + (secondNationality != null ? "; second nationality: " + secondNationality : "") + ".";
+
         // ---- Prompts -------------------------------------------------------
 
         public static string ProfilePrompt(ProfileSnapshot profile, string personId, string appearanceDir)
@@ -187,6 +217,7 @@ namespace RegenerateFM
             string label = kind == "staff" ? "Staff" : "Player";
             string name = Text(profile.Name, "name", label);
             string nationality = Text(profile.Nationality, "nationality", label);
+            string secondNationality = SecondNationality(profile, label, nationality);
             string gender = Gender(profile);
             string family = FamilySeed(personId, FamilyRelatives(profile));
             string biography = BiographyHeadline(profile.BiographyHeadline);
@@ -197,7 +228,7 @@ namespace RegenerateFM
                 throw new ArgumentException(label + " age is missing or invalid.");
             string shadeSeed = Appearance.ShadeSeed(name, personId, family);
             if (profile.Likeness)
-                return LikenessPrompt(profile, kind, label, name, nationality, gender, age, personId, appearanceDir, family);
+                return LikenessPrompt(profile, kind, label, name, nationality, secondNationality, gender, age, personId, appearanceDir, family);
             if (kind == "staff")
             {
                 string jobTitle = Text(profile.JobTitle, "jobTitle", label);
@@ -205,9 +236,10 @@ namespace RegenerateFM
                 string clubText = staffClub != null ? " at " + staffClub : "";
                 string staffAppearance = Appearance.AppearancePrompt(name, age, personId, appearanceDir, gender, family, profile);
                 return "Football Manager profile picture for " + name + ", age " + age + ", nationality " + nationality + ", " +
+                       (secondNationality != null ? "second nationality " + secondNationality + ", " : "") +
                        "job title " + jobTitle + clubText + "." + GenderText(name, gender) + biographyText + " " +
                        "Create one plausible, original staff portrait for a sports management game. " +
-                       EthnicityText(profile, name, shadeSeed) + staffAppearance + PortraitStyle(gender) +
+                       EthnicityText(profile, name, shadeSeed, nationality, secondNationality) + staffAppearance + PortraitStyle(gender) +
                        "Wear a simple unbranded dark jacket or training top. " +
                        "Use age and biography to guide appearance. No text, logos, badges, borders, or other people.";
             }
@@ -237,28 +269,31 @@ namespace RegenerateFM
             string firstName = Whitespace.Split(name)[0];
             string appearance = Appearance.AppearancePrompt(name, age, personId, appearanceDir, gender, family, profile);
             return "Football Manager profile picture for " + name + ", a " + age + "-year-old " + position + " " +
-                   (NoClub(club) ? "who is a free agent" : "who plays for " + club) + ". Nationality: " + nationality + "." +
+                   (NoClub(club) ? "who is a free agent" : "who plays for " + club) + NationalityText(nationality, secondNationality) +
                    GenderText(firstName, gender) + " " + firstName + " is " + height + " tall." + biographyText + " " +
                    (knownPhysical.Count == 0 ? "" : "Physical stats: " +
                     string.Join(", ", knownPhysical.Select(stat => stat + " " + physical[stat].Text + "/20")) + ". ") +
                    "Best non-physical stats: " + format(best) + ". Weakest non-physical stats: " + format(worst) + ". " +
                    "Create one plausible, original footballer portrait for a sports management game. " +
-                   EthnicityText(profile, name, shadeSeed) + appearance + PortraitStyle(gender) +
+                   EthnicityText(profile, name, shadeSeed, nationality, secondNationality) + appearance + PortraitStyle(gender) +
                    KitText(club) + "Use age and physical details to guide appearance, but do not depict " +
                    "numbers. No text, logos, badges, borders, or other people.";
         }
 
         // ProfilePrompt for a real person: their own likeness, from who and where
-        // they are, with FM's ethnicity when it is known. The model knows few
-        // people outside the top leagues, and without more to go on it drew a
-        // lower-league squad as one face; the person's own appearance traits
+        // they are, with FM's ethnicity when it is known and otherwise a guess
+        // for one the model doesn't know. The model knows few people outside
+        // the top leagues, and without more to go on it drew a lower-league
+        // squad as one face, and a dual national as the most common look in
+        // the country they play for; the person's own appearance traits
         // (Appearance) are what it uses where it can't be sure of the likeness.
         private static string LikenessPrompt(ProfileSnapshot profile, string kind, string label, string name,
-                                             string nationality, string gender, int age, string personId,
-                                             string appearanceDir, string family)
+                                             string nationality, string secondNationality, string gender, int age,
+                                             string personId, string appearanceDir, string family)
         {
             string firstName = Whitespace.Split(name)[0];
-            string ethnicity = profile.Ethnicity != null ? EthnicityText(profile, name, Appearance.ShadeSeed(name, personId, family)) : "";
+            string ethnicity = EthnicityText(profile, name, Appearance.ShadeSeed(name, personId, family), nationality,
+                                             secondNationality, likeness: true);
             string fallback = "Where you can't be sure how " + name + " looks, use this individual appearance instead of a generic " +
                               (kind == "staff" ? "face" : "footballer's face") + ". " +
                               Appearance.AppearancePrompt(name, age, personId, appearanceDir, gender, family, profile);
@@ -267,9 +302,9 @@ namespace RegenerateFM
                 string jobTitle = Text(profile.JobTitle, "jobTitle", label);
                 string staffClub = string.IsNullOrEmpty(profile.Club) ? null : Text(profile.Club, "club", label);
                 return "Football Manager profile picture of " + name + ", the " + age + "-year-old " + jobTitle +
-                       (staffClub != null ? " at " + staffClub : "") + ". Nationality: " + nationality + "." +
+                       (staffClub != null ? " at " + staffClub : "") + NationalityText(nationality, secondNationality) +
                        GenderText(firstName, gender) + " Make it look like " + name + " as they look now. " + ethnicity + fallback +
-                       "Wear a simple unbranded dark jacket or training top. " + PortraitStyle(gender) +
+                       "Wear a simple unbranded dark jacket or training top. " + PortraitStyle(gender, likeness: true) +
                        "No text, logos, badges, borders, or other people.";
             }
             string position = Text(profile.Position, "position", "Player");
@@ -277,9 +312,9 @@ namespace RegenerateFM
             if (age > 60)
                 throw new ArgumentException("Player age is missing or invalid.");
             return "Football Manager profile picture of " + name + ", the " + age + "-year-old " + position + " " +
-                   (NoClub(club) ? "who is a free agent" : "who plays for " + club) + ". Nationality: " + nationality + "." +
+                   (NoClub(club) ? "who is a free agent" : "who plays for " + club) + NationalityText(nationality, secondNationality) +
                    GenderText(firstName, gender) + " Make it look like " + name + " as they look now. " + ethnicity + fallback +
-                   KitText(club) + PortraitStyle(gender) +
+                   KitText(club) + PortraitStyle(gender, likeness: true) +
                    "Do not depict numbers. No text, logos, badges, borders, or other people.";
         }
 

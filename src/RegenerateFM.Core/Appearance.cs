@@ -34,11 +34,11 @@ namespace RegenerateFM
             AppearanceInstruction(PromptTraits(name, age, personId, directory, gender, family, profile), gender);
 
         // The person's traits as a prompt gives them: saved ones, with FM's hair
-        // colour and their build as they are now.
-        internal static Dictionary<string, string> PromptTraits(string name, int age, string personId, string directory, string gender,
+        // colour, greying for their age and their build as they are now.
+        public static Dictionary<string, string> PromptTraits(string name, int age, string personId, string directory, string gender,
                                                                 string family, ProfileSnapshot profile) =>
             WithBuild(WithHairColour(PersonTraits(name, age, personId, directory, gender, family, profile), profile,
-                                     ShadeSeed(name, personId, family)), profile);
+                                     ShadeSeed(name, personId, family), age), profile);
 
         // A strong or slight player shows it in the neck and build, read from
         // their Strength each time, as it changes over a career.
@@ -84,21 +84,43 @@ namespace RegenerateFM
 
         // The traits' random hair colour suits only a white Northern European:
         // anyone else gets FM's own hair colour, or one natural for their
-        // ethnicity, so that a guessed ethnicity isn't swayed by it.
-        private static Dictionary<string, string> WithHairColour(Dictionary<string, string> traits, ProfileSnapshot profile, string seed)
+        // ethnicity, so that a guessed ethnicity isn't swayed by it. Either
+        // greys with age (Greying).
+        private static Dictionary<string, string> WithHairColour(Dictionary<string, string> traits, ProfileSnapshot profile, string seed,
+                                                                 int age)
         {
-            if (traits == null || !traits.TryGetValue("hair", out string hair) || hair == null ||
-                profile.HairColour == null && profile.Ethnicity == "NorthernEuropean")
+            if (traits == null || !traits.TryGetValue("hair", out string hair) || hair == null)
                 return traits;
             int at = hair.LastIndexOf(HairColourLabel, StringComparison.Ordinal);
             if (at < 0)
                 return traits;
+            string colour = profile.HairColour != null ? HairShade(profile.HairColour, profile.Ethnicity, seed)
+                : profile.Ethnicity == "NorthernEuropean" ? hair.Substring(at + HairColourLabel.Length)
+                : "natural for their ethnicity";
             return new Dictionary<string, string>(traits)
             {
-                ["hair"] = hair.Substring(0, at) + HairColourLabel +
-                           (profile.HairColour != null ? HairShade(profile.HairColour, profile.Ethnicity, seed) : "natural for their ethnicity")
+                ["hair"] = hair.Substring(0, at) + HairColourLabel + colour + Greying(colour, age, seed)
             };
         }
+
+        // How grey someone's hair is by ``age``: each person (and family) starts
+        // greying at their own age between 33 and 54, at the temples first.
+        // Older staff came out with the colour of their youth.
+        private static string Greying(string colour, int age, string seed)
+        {
+            if (AlreadyGrey.IsMatch(colour))
+                return "";
+            int onset = 33 + (int)(Draw(seed, "greying") % 22);
+            if (age < onset)
+                return "";
+            if (age < onset + 8)
+                return ", with a little grey at the temples";
+            if (age < onset + 16)
+                return ", now salt-and-pepper";
+            return age < onset + 26 ? ", now mostly grey" : ", now white or nearly white";
+        }
+
+        private static readonly Regex AlreadyGrey = new Regex("grey|gray|white|silver|salt", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private const string HairColourLabel = "; hair colour: ";
 
@@ -231,7 +253,16 @@ namespace RegenerateFM
 
         // How often a choice comes up: most people get everyday looks, a few a
         // standout one.
-        private const int Common = 5, Uncommon = 3, Standout = 1;
+        private const int Common = 5, Uncommon = 3, Occasional = 2, Standout = 1;
+
+        // Hairstyles a man from 38 rarely has: the faces of older staff
+        // looked too young and styled.
+        private static readonly string[] YouthfulHairstyles =
+        {
+            "a modern mullet, short at the sides and longer at the back", "a curtained haircut with a centre parting",
+            "a high-top fade", "a tall, swept-up quiff", "longer twists tied up on top", "long braids pulled back into a bun",
+            "a loose perm with soft waves", "long hair tied back in a bun", "thick, jaw-length curly hair",
+        };
 
         // Hairstyles that suit a person's ethnicity, as FM gives it: tightly
         // curled or coiled hair, straight hair, or the rest (and anyone whose
@@ -287,8 +318,8 @@ namespace RegenerateFM
                         ("short, close-cropped hair with a naturally uneven hairline", Common),
                         ("a short back and sides with a little more length on top", Common),
                         ("a skin fade with short, textured hair on top", Common),
-                        ("short, tightly curled hair", Uncommon), ("medium-length, loosely wavy hair pushed back", Uncommon),
-                        ("longer curls loosely swept away from the forehead", Uncommon), ("a shaved head", Uncommon),
+                        ("short, tightly curled hair", Uncommon), ("medium-length, loosely wavy hair pushed back", Occasional),
+                        ("longer curls loosely swept away from the forehead", Occasional), ("a shaved head", Uncommon),
                         ("short hair neatly slicked back", Uncommon), ("a messy, textured crop", Uncommon),
                         ("shoulder-length hair tucked behind the ears", standout), ("long hair tied back in a bun", standout),
                         ("a modern mullet, short at the sides and longer at the back", standout),
@@ -401,21 +432,29 @@ namespace RegenerateFM
                                             : MaleHairstyles(HairTypeOf(ethnicity), standout);
             if (gender != "female" && age >= 25)
                 styles.Add(("very short hair with a mildly receding hairline", age >= 32 ? Common : Uncommon));
+            // Older men's hair thins and recedes, and few keep a young man's style.
+            if (gender != "female" && age >= 38)
+            {
+                styles.RemoveAll(choice => YouthfulHairstyles.Contains(choice.Item1));
+                styles.Add(("a receding hairline with the hair kept short", Common));
+                styles.Add(("short, thinning hair", age >= 45 ? Common : Uncommon));
+                styles.Add(("a balding crown with the sides cropped short", age >= 50 ? Common : Uncommon));
+            }
             string style = pick(gender == "female" ? "hairStyleFemale" : "hairStyle", styles);
-            var colours = new List<string> { "black", "dark brown", "medium brown", "light brown", "dark blond", "auburn" };
-            if (age >= 45)
-                colours.AddRange(new[] { "salt-and-pepper", "greying brown", "silver-grey" });
-            string hair = style == "a shaved head" ? style : style + HairColourLabel + pick("hairColour", even(colours.ToArray()));
+            var colours = new[] { "black", "dark brown", "medium brown", "light brown", "dark blond", "auburn" };
+            string hair = style == "a shaved head" ? style : style + HairColourLabel + pick("hairColour", even(colours));
 
-            // From 23, a full beard and a thick moustache each come up about one time in 33.
-            var facialHair = new List<(string, int)> { ("clean-shaven", 18) };
+            // From 23, about two in five are clean-shaven, a beard of any kind
+            // comes up about one time in six and a moustache alone one in twenty:
+            // the faces had too many beards and moustaches.
+            var facialHair = new List<(string, int)> { ("clean-shaven", 26) };
             if (age >= 18)
-                facialHair.AddRange(new[] { ("very light, patchy stubble", 9), ("a faint moustache", 3) });
+                facialHair.AddRange(new[] { ("very light, patchy stubble", 8), ("a faint moustache", 1) });
             if (age >= 23)
                 facialHair.AddRange(new[]
                 {
-                    ("short, uneven stubble", 12), ("heavy stubble", 9), ("a short, neatly trimmed beard", 6),
-                    ("a modest moustache", 3), ("a neat goatee", 3), ("a full, thick beard", 2), ("a thick moustache", 2),
+                    ("short, uneven stubble", 10), ("heavy stubble", 6), ("a short, neatly trimmed beard", 6),
+                    ("a modest moustache", 1), ("a neat goatee", 2), ("a full, thick beard", 2), ("a thick moustache", 1),
                 });
 
             // An aggressive or very determined player looks more intense and never
@@ -449,7 +488,16 @@ namespace RegenerateFM
                 details.Add(("weathered skin with lines around the eyes", 3));
             if (age >= 35)
                 details.Add(("deep lines across the forehead", 2));
+            // Staff aren't athletes: some wear glasses, and some are heavier-set.
+            bool staff = profile?.Type == "staff";
+            if (staff && age >= 30)
+                details.AddRange(new[] { ("thin metal-framed glasses", 4), ("dark, thick-rimmed glasses", 2) });
             string detail = pick("detail", details);
+            if (staff)
+                face += pick("staffBuild", new List<(string, int)>
+                {
+                    ("", 6), (", and a heavier-set build with a fuller neck", 3), (", and a soft double chin", age >= 40 ? 1 : 0),
+                });
 
             var values = new[] { face, features, eyes, hair, gender == "male" ? pick("facialHair", facialHair) : NoFacialHair, expression, detail };
             var traits = new Dictionary<string, string>();
